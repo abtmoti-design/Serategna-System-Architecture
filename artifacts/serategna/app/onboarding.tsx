@@ -134,12 +134,18 @@ export default function OnboardingScreen() {
                       setLanguage(lang.code);
                     }}
                   >
+                    <Text style={styles.langFlag}>{lang.flag}</Text>
                     <Text style={[styles.langNative, { color: language === lang.code ? colors.primary : colors.foreground }]}>
                       {lang.nativeLabel}
                     </Text>
                     <Text style={[styles.langEnglish, { color: colors.mutedForeground }]}>
                       {lang.label}
                     </Text>
+                    {language === lang.code && (
+                      <View style={[styles.langCheck, { backgroundColor: colors.primary }]}>
+                        <Feather name="check" size={10} color="#fff" />
+                      </View>
+                    )}
                   </Pressable>
                 ))}
               </View>
@@ -382,20 +388,36 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   langBtn: {
-    width: "47%",
-    padding: 14,
+    width: "30.5%",
+    padding: 12,
     borderRadius: 14,
     borderWidth: 1.5,
     gap: 4,
     alignItems: "center",
+    position: "relative",
+  },
+  langFlag: {
+    fontSize: 22,
   },
   langNative: {
     fontFamily: "Inter_700Bold",
-    fontSize: 16,
+    fontSize: 14,
+    textAlign: "center",
   },
   langEnglish: {
     fontFamily: "Inter_400Regular",
-    fontSize: 12,
+    fontSize: 11,
+    textAlign: "center",
+  },
+  langCheck: {
+    position: "absolute",
+    top: 6,
+    right: 6,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
   },
   heading: {
     fontFamily: "Inter_700Bold",

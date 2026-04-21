@@ -36,6 +36,8 @@ function RootLayoutNav() {
       <Stack.Screen name="rate-job" options={{ presentation: "card" }} />
       <Stack.Screen name="register-worker" options={{ presentation: "card" }} />
       <Stack.Screen name="job-feed" options={{ presentation: "card" }} />
+      <Stack.Screen name="ai-cv" options={{ presentation: "card" }} />
+      <Stack.Screen name="moe-verify" options={{ presentation: "card" }} />
     </Stack>
   );
 }

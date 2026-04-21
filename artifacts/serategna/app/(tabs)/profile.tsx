@@ -30,8 +30,10 @@ export default function ProfileScreen() {
   ];
 
   const menuItems = [
+    { icon: "cpu", label: "AI CV Builder", onPress: () => router.push("/ai-cv") },
+    { icon: "book-open", label: "Degree Verification (MoE)", onPress: () => router.push("/moe-verify") },
     { icon: "settings", label: "Settings", onPress: () => {} },
-    { icon: "shield", label: "Identity", onPress: () => {} },
+    { icon: "shield", label: "Identity (Fayda)", onPress: () => {} },
     { icon: "bell", label: "Notifications", onPress: () => {} },
     { icon: "globe", label: "Language", onPress: null, isLanguage: true },
     { icon: "help-circle", label: "Help & Support", onPress: () => {} },

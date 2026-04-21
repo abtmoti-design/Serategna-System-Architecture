@@ -1,5 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
+import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
@@ -18,18 +19,84 @@ import { useColors } from "@/hooks/useColors";
 import { useJobs, type JobCategory } from "@/context/JobContext";
 import { useLang } from "@/context/LanguageContext";
 
-const CATEGORIES: { key: JobCategory; icon: string; label: string }[] = [
-  { key: "plumbing", icon: "droplet", label: "Plumbing" },
-  { key: "electrical", icon: "zap", label: "Electrical" },
-  { key: "cleaning", icon: "wind", label: "Cleaning" },
-  { key: "construction", icon: "tool", label: "Construction" },
-  { key: "driving", icon: "truck", label: "Driving" },
-  { key: "cooking", icon: "coffee", label: "Cooking" },
-  { key: "gardening", icon: "feather", label: "Gardening" },
-  { key: "moving", icon: "package", label: "Moving" },
-  { key: "security", icon: "shield", label: "Security" },
-  { key: "other", icon: "briefcase", label: "Other" },
+const CATEGORIES: { key: JobCategory; icon: string; label: string; color: string }[] = [
+  { key: "plumbing", icon: "droplet", label: "Plumbing", color: "#0EA5E9" },
+  { key: "electrical", icon: "zap", label: "Electrical", color: "#F59E0B" },
+  { key: "cleaning", icon: "wind", label: "Cleaning", color: "#10B981" },
+  { key: "construction", icon: "tool", label: "Construction", color: "#EF4444" },
+  { key: "driving", icon: "truck", label: "Driving", color: "#8B5CF6" },
+  { key: "cooking", icon: "coffee", label: "Cooking", color: "#EC4899" },
+  { key: "gardening", icon: "feather", label: "Gardening", color: "#22C55E" },
+  { key: "moving", icon: "package", label: "Moving", color: "#F97316" },
+  { key: "security", icon: "shield", label: "Security", color: "#6366F1" },
+  { key: "other", icon: "briefcase", label: "Other", color: "#64748B" },
 ];
+
+// Market-rate AI suggestions per category
+const AI_SUGGESTIONS: Record<JobCategory, { title: string; description: string; minBudget: number; maxBudget: number; duration: string; skills: string[] }> = {
+  plumbing: {
+    title: "Plumbing Repair & Installation",
+    description: "Repair or replace leaking pipes, fix blocked drains, install new taps or toilet fixtures. Includes all standard plumbing work in residential or commercial premises. Worker should have TVET certification and own basic tools.",
+    minBudget: 400, maxBudget: 1500, duration: "Half day – 1 day",
+    skills: ["Pipe repair", "Drainage", "Fixture installation", "TVET certified"],
+  },
+  electrical: {
+    title: "Electrical Wiring & Repair",
+    description: "Install or repair electrical wiring, sockets, switches, and circuit breakers. Troubleshoot electrical faults and ensure all work complies with Ethiopian Electrical Code. Must present valid electrician certification.",
+    minBudget: 600, maxBudget: 3000, duration: "1–2 days",
+    skills: ["Wiring", "Circuit breaker", "Safety compliance", "Certification required"],
+  },
+  cleaning: {
+    title: "Deep Cleaning Service",
+    description: "Full deep-clean of residential or office space including bathrooms, kitchen, living areas, and windows. Bring own equipment and eco-friendly cleaning supplies.",
+    minBudget: 250, maxBudget: 800, duration: "4–8 hours",
+    skills: ["Deep cleaning", "Own equipment", "Eco-friendly supplies"],
+  },
+  construction: {
+    title: "General Construction Work",
+    description: "Skilled construction work including masonry, plastering, tiling, and painting. Suitable for renovation, extension, or new build projects. Must have proven experience and safety awareness.",
+    minBudget: 800, maxBudget: 5000, duration: "3–14 days",
+    skills: ["Masonry", "Plastering", "Tiling", "Safety awareness"],
+  },
+  driving: {
+    title: "Driver with Own Vehicle",
+    description: "Professional driving service for personal, business, or delivery needs. Valid Ethiopian driving license required. Vehicle must be clean and roadworthy.",
+    minBudget: 300, maxBudget: 1200, duration: "Per day",
+    skills: ["Valid license", "Clean vehicle", "City navigation", "Punctual"],
+  },
+  cooking: {
+    title: "Personal / Event Chef",
+    description: "Prepare traditional Ethiopian or international cuisine for household or event catering. Experience with injera, tibs, kitfo, and festive dishes. Includes shopping for ingredients if required.",
+    minBudget: 500, maxBudget: 3000, duration: "Per event/day",
+    skills: ["Ethiopian cuisine", "Catering", "Food hygiene", "Event cooking"],
+  },
+  gardening: {
+    title: "Garden & Landscape Maintenance",
+    description: "Mowing, pruning, weeding, planting, and general garden care. Experience with Ethiopian plant varieties and irrigation systems preferred.",
+    minBudget: 200, maxBudget: 700, duration: "Half day",
+    skills: ["Pruning", "Irrigation", "Planting", "Garden design"],
+  },
+  moving: {
+    title: "Household Moving & Packing",
+    description: "Careful packing, moving, and unpacking of household belongings. Includes furniture disassembly/reassembly. Team of 2–3 workers with a vehicle is preferred.",
+    minBudget: 600, maxBudget: 3000, duration: "1–2 days",
+    skills: ["Packing", "Furniture assembly", "Heavy lifting", "Vehicle required"],
+  },
+  security: {
+    title: "Security Guard Service",
+    description: "Provide site, event, or property security. Must have prior security training, be physically fit, and present a clean police record from local kebele.",
+    minBudget: 500, maxBudget: 1500, duration: "Per shift / per day",
+    skills: ["Security training", "Physical fitness", "Police clearance", "Night shift capable"],
+  },
+  other: {
+    title: "General Labour Task",
+    description: "Assistance with general tasks requiring physical labour or manual skills. Please describe the specific requirements so the right worker can be matched.",
+    minBudget: 200, maxBudget: 1000, duration: "TBD",
+    skills: ["Physical fitness", "Reliability", "Own tools a plus"],
+  },
+};
+
+const MIN_BUDGET = 150; // Minimum wage guardrail (ETB per day)
 
 export default function PostJobScreen() {
   const colors = useColors();
@@ -43,11 +110,37 @@ export default function PostJobScreen() {
   const [price, setPrice] = useState("");
   const [address, setAddress] = useState("");
   const [loading, setLoading] = useState(false);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiUsed, setAiUsed] = useState(false);
   const [error, setError] = useState("");
+  const [urgency, setUrgency] = useState<"normal" | "urgent" | "flexible">("normal");
+  const [workerCount, setWorkerCount] = useState("1");
+
+  const suggestedBudget = AI_SUGGESTIONS[category];
+  const budgetNum = parseInt(price || "0");
+  const isBelowMin = budgetNum > 0 && budgetNum < MIN_BUDGET;
+  const isBelowMarket = budgetNum > 0 && budgetNum < suggestedBudget.minBudget;
+
+  const handleAISuggest = async () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setAiLoading(true);
+    await new Promise((r) => setTimeout(r, 1800));
+    const suggestion = AI_SUGGESTIONS[category];
+    setTitle(suggestion.title);
+    setDescription(suggestion.description);
+    setPrice(String(Math.round((suggestion.minBudget + suggestion.maxBudget) / 2)));
+    setAiUsed(true);
+    setAiLoading(false);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  };
 
   const handleSubmit = async () => {
     if (!title || !description || !price || !address) {
-      setError("Please fill in all fields");
+      setError("Please fill in all required fields");
+      return;
+    }
+    if (isBelowMin) {
+      setError(`Minimum budget is ${MIN_BUDGET} ETB (Ethiopia minimum wage guardrail)`);
       return;
     }
     setLoading(true);
@@ -69,162 +162,283 @@ export default function PostJobScreen() {
     }
   };
 
+  const selectedCat = CATEGORIES.find((c) => c.key === category)!;
+
   return (
     <KeyboardAvoidingView
       style={[styles.root, { backgroundColor: colors.background }]}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <View
-        style={[
-          styles.header,
-          {
-            paddingTop: insets.top + (Platform.OS === "web" ? 67 : 16),
-            backgroundColor: colors.background,
-            borderBottomColor: colors.border,
-          },
-        ]}
-      >
+      {/* Hero Header */}
+      <LinearGradient colors={["#0F4C81", "#1565C0"]} style={[styles.hero, { paddingTop: insets.top + (Platform.OS === "web" ? 67 : 16) }]}>
         <Pressable onPress={() => router.back()} style={styles.backBtn}>
-          <Feather name="arrow-left" size={22} color={colors.foreground} />
+          <Feather name="arrow-left" size={22} color="rgba(255,255,255,0.9)" />
         </Pressable>
-        <Text style={[styles.headerTitle, { color: colors.foreground }]}>{t("job.request")}</Text>
-        <View style={{ width: 40 }} />
-      </View>
+        <View style={styles.heroContent}>
+          <Text style={styles.heroTitle}>Post a Job</Text>
+          <Text style={styles.heroSub}>Fayda-verified workers · Escrow protected · Fair wages</Text>
+        </View>
+
+        {/* AI Assist Button */}
+        <Pressable
+          style={[styles.aiBtn, { opacity: aiLoading ? 0.7 : 1 }]}
+          onPress={handleAISuggest}
+          disabled={aiLoading}
+        >
+          <LinearGradient colors={["rgba(255,255,255,0.2)", "rgba(255,255,255,0.1)"]} style={styles.aiBtnGrad}>
+            {aiLoading ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <Feather name="cpu" size={18} color="#fff" />
+            )}
+            <View>
+              <Text style={styles.aiBtnTitle}>{aiLoading ? "AI is writing..." : aiUsed ? "AI Filled ✓ Tap to Re-generate" : "AI Auto-Fill"}</Text>
+              <Text style={styles.aiBtnSub}>Suggest title, description & fair rate for {selectedCat.label}</Text>
+            </View>
+            {!aiLoading && <Feather name="arrow-right" size={16} color="rgba(255,255,255,0.7)" />}
+          </LinearGradient>
+        </Pressable>
+      </LinearGradient>
 
       <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: insets.bottom + (Platform.OS === "web" ? 34 : 40) },
-        ]}
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.form}>
-          <View style={styles.field}>
-            <Text style={[styles.label, { color: colors.foreground }]}>{t("job.title")}</Text>
-            <View style={[styles.inputRow, { borderColor: colors.border, backgroundColor: colors.card }]}>
-              <Feather name="edit-2" size={16} color={colors.mutedForeground} />
-              <TextInput
-                style={[styles.input, { color: colors.foreground }]}
-                value={title}
-                onChangeText={setTitle}
-                placeholder="e.g. Fix kitchen sink leak"
-                placeholderTextColor={colors.mutedForeground}
-              />
-            </View>
-          </View>
-
-          <View style={styles.field}>
-            <Text style={[styles.label, { color: colors.foreground }]}>{t("job.category")}</Text>
-            <View style={styles.catGrid}>
+        {/* Category */}
+        <View style={styles.field}>
+          <Text style={[styles.label, { color: colors.foreground }]}>{t("job.category")} <Text style={[styles.required, { color: colors.destructive }]}>*</Text></Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            <View style={styles.catRow}>
               {CATEGORIES.map((cat) => (
                 <Pressable
                   key={cat.key}
-                  style={[
-                    styles.catBtn,
-                    {
-                      borderColor: category === cat.key ? colors.primary : colors.border,
-                      backgroundColor: category === cat.key ? `${colors.primary}12` : colors.card,
-                    },
-                  ]}
+                  style={[styles.catBtn, {
+                    borderColor: category === cat.key ? cat.color : colors.border,
+                    backgroundColor: category === cat.key ? `${cat.color}12` : colors.card,
+                    borderWidth: category === cat.key ? 2 : 1,
+                  }]}
                   onPress={() => {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                     setCategory(cat.key);
+                    setAiUsed(false);
                   }}
                 >
-                  <Feather name={cat.icon as any} size={18} color={category === cat.key ? colors.primary : colors.mutedForeground} />
-                  <Text style={[styles.catLabel, { color: category === cat.key ? colors.primary : colors.mutedForeground }]}>
+                  <Feather name={cat.icon as any} size={16} color={category === cat.key ? cat.color : colors.mutedForeground} />
+                  <Text style={[styles.catLabel, { color: category === cat.key ? cat.color : colors.mutedForeground }]}>
                     {cat.label}
                   </Text>
                 </Pressable>
               ))}
             </View>
-          </View>
+          </ScrollView>
+        </View>
 
+        {/* Market rate hint */}
+        <View style={[styles.marketHint, { backgroundColor: `${colors.primary}08`, borderColor: `${colors.primary}25` }]}>
+          <Feather name="bar-chart-2" size={14} color={colors.primary} />
+          <Text style={[styles.marketHintText, { color: colors.primary }]}>
+            Market rate for {selectedCat.label}: {suggestedBudget.minBudget.toLocaleString()}–{suggestedBudget.maxBudget.toLocaleString()} ETB · Duration: {suggestedBudget.duration}
+          </Text>
+        </View>
+
+        {/* Title */}
+        <View style={styles.field}>
+          <Text style={[styles.label, { color: colors.foreground }]}>{t("job.title")} <Text style={[styles.required, { color: colors.destructive }]}>*</Text></Text>
+          <View style={[styles.inputRow, { borderColor: title ? colors.primary : colors.border, backgroundColor: colors.card }]}>
+            <Feather name="edit-2" size={16} color={colors.mutedForeground} />
+            <TextInput
+              style={[styles.input, { color: colors.foreground }]}
+              value={title}
+              onChangeText={setTitle}
+              placeholder="e.g. Fix kitchen sink leak"
+              placeholderTextColor={colors.mutedForeground}
+            />
+            {aiUsed && title && <Feather name="cpu" size={14} color={colors.primary} />}
+          </View>
+        </View>
+
+        {/* Description */}
+        <View style={styles.field}>
+          <Text style={[styles.label, { color: colors.foreground }]}>{t("job.description")} <Text style={[styles.required, { color: colors.destructive }]}>*</Text></Text>
+          <View style={[styles.textAreaContainer, { borderColor: description ? colors.primary : colors.border, backgroundColor: colors.card }]}>
+            <TextInput
+              style={[styles.textArea, { color: colors.foreground }]}
+              value={description}
+              onChangeText={setDescription}
+              placeholder="Describe the job in detail — scope, materials, required skills..."
+              placeholderTextColor={colors.mutedForeground}
+              multiline
+              numberOfLines={5}
+              textAlignVertical="top"
+            />
+          </View>
+          {aiUsed && description && (
+            <View style={styles.aiTag}>
+              <Feather name="cpu" size={11} color={colors.primary} />
+              <Text style={[styles.aiTagText, { color: colors.primary }]}>AI-generated — edit as needed</Text>
+            </View>
+          )}
+        </View>
+
+        {/* Required Skills (AI populated) */}
+        {aiUsed && (
           <View style={styles.field}>
-            <Text style={[styles.label, { color: colors.foreground }]}>{t("job.description")}</Text>
-            <View style={[styles.textAreaContainer, { borderColor: colors.border, backgroundColor: colors.card }]}>
-              <TextInput
-                style={[styles.textArea, { color: colors.foreground }]}
-                value={description}
-                onChangeText={setDescription}
-                placeholder="Describe the job in detail..."
-                placeholderTextColor={colors.mutedForeground}
-                multiline
-                numberOfLines={4}
-                textAlignVertical="top"
-              />
-            </View>
-          </View>
-
-          <View style={styles.row}>
-            <View style={[styles.field, { flex: 1 }]}>
-              <Text style={[styles.label, { color: colors.foreground }]}>{t("job.budget")}</Text>
-              <View style={[styles.inputRow, { borderColor: colors.border, backgroundColor: colors.card }]}>
-                <Text style={[styles.currency, { color: colors.primary }]}>ETB</Text>
-                <TextInput
-                  style={[styles.input, { color: colors.foreground }]}
-                  value={price}
-                  onChangeText={(v) => setPrice(v.replace(/[^0-9]/g, ""))}
-                  placeholder="500"
-                  placeholderTextColor={colors.mutedForeground}
-                  keyboardType="number-pad"
-                />
-              </View>
-            </View>
-          </View>
-
-          <View style={styles.field}>
-            <Text style={[styles.label, { color: colors.foreground }]}>{t("job.location")}</Text>
-            <View style={[styles.inputRow, { borderColor: colors.border, backgroundColor: colors.card }]}>
-              <Feather name="map-pin" size={16} color={colors.mutedForeground} />
-              <TextInput
-                style={[styles.input, { color: colors.foreground }]}
-                value={address}
-                onChangeText={setAddress}
-                placeholder="Enter address or neighborhood"
-                placeholderTextColor={colors.mutedForeground}
-              />
-            </View>
-          </View>
-
-          {error ? <Text style={[styles.error, { color: colors.destructive }]}>{error}</Text> : null}
-
-          {/* Price Breakdown Preview */}
-          {price ? (
-            <View style={[styles.preview, { backgroundColor: colors.muted, borderRadius: 14 }]}>
-              <Text style={[styles.previewTitle, { color: colors.mutedForeground }]}>Payment Breakdown</Text>
-              {[
-                { label: "Worker receives (87%)", amount: Math.round(parseInt(price || "0") * 0.87) },
-                { label: "Platform fee (8%)", amount: Math.round(parseInt(price || "0") * 0.08) },
-                { label: "Agent commission (2%)", amount: Math.round(parseInt(price || "0") * 0.02) },
-                { label: "Tax (3%)", amount: Math.round(parseInt(price || "0") * 0.03) },
-              ].map((item) => (
-                <View key={item.label} style={styles.previewRow}>
-                  <Text style={[styles.previewLabel, { color: colors.mutedForeground }]}>{item.label}</Text>
-                  <Text style={[styles.previewAmount, { color: colors.foreground }]}>
-                    {item.amount.toLocaleString()} ETB
-                  </Text>
+            <Text style={[styles.label, { color: colors.foreground }]}>Suggested Required Skills</Text>
+            <View style={styles.skillChips}>
+              {AI_SUGGESTIONS[category].skills.map((s) => (
+                <View key={s} style={[styles.skillChip, { backgroundColor: `${colors.primary}12`, borderColor: `${colors.primary}30` }]}>
+                  <Feather name="check" size={12} color={colors.primary} />
+                  <Text style={[styles.skillChipText, { color: colors.primary }]}>{s}</Text>
                 </View>
               ))}
             </View>
-          ) : null}
+          </View>
+        )}
 
-          <Pressable
-            style={[styles.submitBtn, { backgroundColor: colors.primary, opacity: loading ? 0.7 : 1 }]}
-            onPress={handleSubmit}
-            disabled={loading}
-          >
-            {loading ? (
-              <ActivityIndicator color="#fff" size="small" />
-            ) : (
-              <>
-                <Feather name="check" size={18} color="#fff" />
-                <Text style={styles.submitBtnText}>{t("general.submit")}</Text>
-              </>
+        {/* Budget + Urgency Row */}
+        <View style={styles.twoCol}>
+          <View style={[styles.field, { flex: 1 }]}>
+            <Text style={[styles.label, { color: colors.foreground }]}>{t("job.budget")} (ETB) <Text style={[styles.required, { color: colors.destructive }]}>*</Text></Text>
+            <View style={[styles.inputRow, { borderColor: isBelowMin ? colors.destructive : price ? colors.primary : colors.border, backgroundColor: colors.card }]}>
+              <Text style={[styles.currency, { color: colors.primary }]}>ETB</Text>
+              <TextInput
+                style={[styles.input, { color: colors.foreground }]}
+                value={price}
+                onChangeText={(v) => setPrice(v.replace(/[^0-9]/g, ""))}
+                placeholder="500"
+                placeholderTextColor={colors.mutedForeground}
+                keyboardType="number-pad"
+              />
+            </View>
+            {isBelowMin && (
+              <Text style={[styles.fieldError, { color: colors.destructive }]}>
+                Min: {MIN_BUDGET} ETB (wage guardrail)
+              </Text>
             )}
-          </Pressable>
+            {isBelowMarket && !isBelowMin && (
+              <Text style={[styles.fieldWarn, { color: colors.warning }]}>
+                Below market rate ({suggestedBudget.minBudget} ETB)
+              </Text>
+            )}
+          </View>
+
+          <View style={[styles.field, { flex: 1 }]}>
+            <Text style={[styles.label, { color: colors.foreground }]}>Workers Needed</Text>
+            <View style={[styles.inputRow, { borderColor: colors.border, backgroundColor: colors.card }]}>
+              <Feather name="users" size={16} color={colors.mutedForeground} />
+              <TextInput
+                style={[styles.input, { color: colors.foreground }]}
+                value={workerCount}
+                onChangeText={(v) => setWorkerCount(v.replace(/[^0-9]/g, ""))}
+                placeholder="1"
+                placeholderTextColor={colors.mutedForeground}
+                keyboardType="number-pad"
+              />
+            </View>
+          </View>
         </View>
+
+        {/* Urgency */}
+        <View style={styles.field}>
+          <Text style={[styles.label, { color: colors.foreground }]}>Urgency</Text>
+          <View style={styles.urgencyRow}>
+            {(["flexible", "normal", "urgent"] as const).map((u) => (
+              <Pressable
+                key={u}
+                style={[styles.urgencyBtn, {
+                  backgroundColor: urgency === u ? (u === "urgent" ? "#EF4444" : u === "normal" ? colors.primary : colors.success) + "15" : colors.card,
+                  borderColor: urgency === u ? (u === "urgent" ? "#EF4444" : u === "normal" ? colors.primary : colors.success) : colors.border,
+                  borderWidth: urgency === u ? 2 : 1,
+                }]}
+                onPress={() => { Haptics.selectionAsync(); setUrgency(u); }}
+              >
+                <Feather
+                  name={u === "urgent" ? "zap" : u === "normal" ? "clock" : "calendar"}
+                  size={15}
+                  color={urgency === u ? (u === "urgent" ? "#EF4444" : u === "normal" ? colors.primary : colors.success) : colors.mutedForeground}
+                />
+                <Text style={[styles.urgencyLabel, {
+                  color: urgency === u ? (u === "urgent" ? "#EF4444" : u === "normal" ? colors.primary : colors.success) : colors.mutedForeground,
+                }]}>
+                  {u.charAt(0).toUpperCase() + u.slice(1)}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+
+        {/* Location */}
+        <View style={styles.field}>
+          <Text style={[styles.label, { color: colors.foreground }]}>{t("job.location")} <Text style={[styles.required, { color: colors.destructive }]}>*</Text></Text>
+          <View style={[styles.inputRow, { borderColor: address ? colors.primary : colors.border, backgroundColor: colors.card }]}>
+            <Feather name="map-pin" size={16} color={colors.mutedForeground} />
+            <TextInput
+              style={[styles.input, { color: colors.foreground }]}
+              value={address}
+              onChangeText={setAddress}
+              placeholder="Enter address or neighbourhood"
+              placeholderTextColor={colors.mutedForeground}
+            />
+          </View>
+        </View>
+
+        {/* Age guardrail notice */}
+        <View style={[styles.guardrailCard, { backgroundColor: `${colors.info}08`, borderColor: `${colors.info}25` }]}>
+          <Feather name="shield" size={14} color={colors.info} />
+          <Text style={[styles.guardrailText, { color: colors.info }]}>
+            Only workers aged 18–65 with valid Fayda ID will be matched to this job. Child labour is strictly prohibited on Serategna.
+          </Text>
+        </View>
+
+        {/* Payment Breakdown */}
+        {price && parseInt(price) >= MIN_BUDGET ? (
+          <View style={[styles.preview, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={[styles.previewTitle, { color: colors.foreground }]}>Escrow Breakdown</Text>
+            {[
+              { label: "Worker receives (87%)", amount: Math.round(parseInt(price) * 0.87), color: colors.success },
+              { label: "Platform fee (8%)", amount: Math.round(parseInt(price) * 0.08), color: colors.mutedForeground },
+              { label: "Agent commission (2%)", amount: Math.round(parseInt(price) * 0.02), color: colors.mutedForeground },
+              { label: "Tax / withholding (3%)", amount: Math.round(parseInt(price) * 0.03), color: colors.mutedForeground },
+            ].map((item) => (
+              <View key={item.label} style={[styles.previewRow, { borderColor: colors.border }]}>
+                <Text style={[styles.previewLabel, { color: item.color }]}>{item.label}</Text>
+                <Text style={[styles.previewAmount, { color: item.color }]}>
+                  {item.amount.toLocaleString()} ETB
+                </Text>
+              </View>
+            ))}
+            <View style={[styles.totalRow, { borderColor: colors.border }]}>
+              <Text style={[styles.totalLabel, { color: colors.foreground }]}>Total You Pay</Text>
+              <Text style={[styles.totalAmount, { color: colors.primary }]}>{parseInt(price).toLocaleString()} ETB</Text>
+            </View>
+            <Pressable
+              style={[styles.disputeLink, { borderColor: colors.border }]}
+              onPress={() => router.push("/escrow-dispute")}
+            >
+              <Feather name="alert-circle" size={13} color={colors.mutedForeground} />
+              <Text style={[styles.disputeLinkText, { color: colors.mutedForeground }]}>Understand escrow disputes</Text>
+              <Feather name="chevron-right" size={13} color={colors.mutedForeground} />
+            </Pressable>
+          </View>
+        ) : null}
+
+        {error ? <Text style={[styles.error, { color: colors.destructive }]}>{error}</Text> : null}
+
+        <Pressable
+          style={[styles.submitBtn, { backgroundColor: loading ? `${colors.primary}70` : colors.primary }]}
+          onPress={handleSubmit}
+          disabled={loading}
+        >
+          {loading ? (
+            <ActivityIndicator color="#fff" size="small" />
+          ) : (
+            <>
+              <Feather name="check" size={18} color="#fff" />
+              <Text style={styles.submitBtnText}>Post Job & Fund Escrow</Text>
+            </>
+          )}
+        </Pressable>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -232,64 +446,65 @@ export default function PostJobScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 20,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
+  hero: { paddingHorizontal: 20, paddingBottom: 20, gap: 12 },
+  backBtn: { width: 40, height: 40, justifyContent: "center" },
+  heroContent: { gap: 4 },
+  heroTitle: { fontFamily: "Inter_700Bold", fontSize: 24, color: "#fff", letterSpacing: -0.4 },
+  heroSub: { fontFamily: "Inter_400Regular", fontSize: 13, color: "rgba(255,255,255,0.7)" },
+  aiBtn: {},
+  aiBtnGrad: {
+    flexDirection: "row", alignItems: "center", gap: 12,
+    padding: 14, borderRadius: 14,
   },
-  backBtn: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
-  headerTitle: { fontFamily: "Inter_700Bold", fontSize: 20, flex: 1, textAlign: "center" },
-  content: { paddingHorizontal: 20, paddingTop: 20 },
-  form: { gap: 20 },
+  aiBtnTitle: { fontFamily: "Inter_700Bold", fontSize: 14, color: "#fff" },
+  aiBtnSub: { fontFamily: "Inter_400Regular", fontSize: 11, color: "rgba(255,255,255,0.7)" },
+  content: { padding: 20, gap: 18 },
   field: { gap: 8 },
+  twoCol: { flexDirection: "row", gap: 12 },
   label: { fontFamily: "Inter_600SemiBold", fontSize: 14 },
+  required: {},
   inputRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    borderWidth: 1.5,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    height: 52,
+    flexDirection: "row", alignItems: "center", gap: 10,
+    borderWidth: 1.5, borderRadius: 12, paddingHorizontal: 14, height: 52,
   },
   input: { flex: 1, fontFamily: "Inter_400Regular", fontSize: 16 },
   currency: { fontFamily: "Inter_700Bold", fontSize: 15 },
-  textAreaContainer: {
-    borderWidth: 1.5,
-    borderRadius: 12,
-    padding: 14,
-    minHeight: 100,
-  },
-  textArea: { fontFamily: "Inter_400Regular", fontSize: 15, lineHeight: 22 },
-  catGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  textAreaContainer: { borderWidth: 1.5, borderRadius: 12, padding: 14, minHeight: 110 },
+  textArea: { fontFamily: "Inter_400Regular", fontSize: 14, lineHeight: 21 },
+  aiTag: { flexDirection: "row", alignItems: "center", gap: 5 },
+  aiTagText: { fontFamily: "Inter_500Medium", fontSize: 12 },
+  catRow: { flexDirection: "row", gap: 8, paddingBottom: 4 },
   catBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-    paddingHorizontal: 13,
-    paddingVertical: 9,
-    borderRadius: 10,
-    borderWidth: 1.5,
+    flexDirection: "row", alignItems: "center", gap: 6,
+    paddingHorizontal: 13, paddingVertical: 10, borderRadius: 10,
   },
-  catLabel: { fontFamily: "Inter_500Medium", fontSize: 13 },
-  row: { flexDirection: "row", gap: 12 },
-  error: { fontFamily: "Inter_500Medium", fontSize: 14, textAlign: "center" },
-  preview: { padding: 14, gap: 8 },
-  previewTitle: { fontFamily: "Inter_600SemiBold", fontSize: 12, textTransform: "uppercase", letterSpacing: 0.5 },
-  previewRow: { flexDirection: "row", justifyContent: "space-between" },
+  catLabel: { fontFamily: "Inter_600SemiBold", fontSize: 12 },
+  marketHint: { flexDirection: "row", alignItems: "center", gap: 8, padding: 12, borderRadius: 10, borderWidth: 1 },
+  marketHintText: { fontFamily: "Inter_500Medium", fontSize: 12, flex: 1 },
+  skillChips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  skillChip: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1 },
+  skillChipText: { fontFamily: "Inter_500Medium", fontSize: 12 },
+  urgencyRow: { flexDirection: "row", gap: 10 },
+  urgencyBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 11, borderRadius: 12 },
+  urgencyLabel: { fontFamily: "Inter_600SemiBold", fontSize: 13 },
+  fieldError: { fontFamily: "Inter_500Medium", fontSize: 12, marginTop: -4 },
+  fieldWarn: { fontFamily: "Inter_500Medium", fontSize: 12, marginTop: -4 },
+  guardrailCard: { flexDirection: "row", alignItems: "flex-start", gap: 8, padding: 12, borderRadius: 10, borderWidth: 1 },
+  guardrailText: { fontFamily: "Inter_500Medium", fontSize: 12, lineHeight: 18, flex: 1 },
+  preview: { borderWidth: 1, borderRadius: 16, padding: 16, gap: 10 },
+  previewTitle: { fontFamily: "Inter_700Bold", fontSize: 15, marginBottom: 4 },
+  previewRow: { flexDirection: "row", justifyContent: "space-between", paddingBottom: 8, borderBottomWidth: 1 },
   previewLabel: { fontFamily: "Inter_400Regular", fontSize: 13 },
   previewAmount: { fontFamily: "Inter_600SemiBold", fontSize: 13 },
+  totalRow: { flexDirection: "row", justifyContent: "space-between", paddingTop: 6, borderTopWidth: 1.5 },
+  totalLabel: { fontFamily: "Inter_700Bold", fontSize: 15 },
+  totalAmount: { fontFamily: "Inter_700Bold", fontSize: 17 },
+  disputeLink: { flexDirection: "row", alignItems: "center", gap: 6, paddingTop: 10, borderTopWidth: 1 },
+  disputeLinkText: { flex: 1, fontFamily: "Inter_400Regular", fontSize: 12 },
+  error: { fontFamily: "Inter_500Medium", fontSize: 14, textAlign: "center" },
   submitBtn: {
-    height: 56,
-    borderRadius: 16,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    marginBottom: 20,
+    height: 56, borderRadius: 16,
+    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
   },
   submitBtnText: { fontFamily: "Inter_700Bold", fontSize: 17, color: "#fff" },
 });

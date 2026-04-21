@@ -20,7 +20,7 @@ import { useAuth, type UserRole } from "@/context/AuthContext";
 import { useLang } from "@/context/LanguageContext";
 import { LANGUAGES } from "@/constants/i18n";
 
-type Step = "language" | "role" | "phone" | "otp" | "fayda";
+type Step = "language" | "role" | "phone" | "otp" | "age" | "fayda";
 
 export default function OnboardingScreen() {
   const colors = useColors();
@@ -33,6 +33,9 @@ export default function OnboardingScreen() {
   const [phone, setPhone] = useState("+251");
   const [otp, setOtp] = useState("");
   const [faydaId, setFaydaId] = useState("");
+  const [dobDay, setDobDay] = useState("");
+  const [dobMonth, setDobMonth] = useState("");
+  const [dobYear, setDobYear] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -54,12 +57,40 @@ export default function OnboardingScreen() {
     setError("");
     try {
       await login(phone, otp, role);
-      goTo("fayda");
+      goTo("age");
     } catch {
       setError("Invalid OTP. Try 123456");
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleAgeConfirm = () => {
+    const day = parseInt(dobDay);
+    const month = parseInt(dobMonth);
+    const year = parseInt(dobYear);
+    if (!dobDay || !dobMonth || !dobYear || isNaN(day) || isNaN(month) || isNaN(year)) {
+      setError("Please enter your full date of birth");
+      return;
+    }
+    if (month < 1 || month > 12 || day < 1 || day > 31 || year < 1940 || year > new Date().getFullYear()) {
+      setError("Please enter a valid date of birth");
+      return;
+    }
+    const dob = new Date(year, month - 1, day);
+    const today = new Date();
+    const ageMs = today.getTime() - dob.getTime();
+    const ageYears = ageMs / (1000 * 60 * 60 * 24 * 365.25);
+    if (ageYears < 18) {
+      setError("You must be at least 18 years old to use Serategna");
+      return;
+    }
+    if (ageYears > 65) {
+      setError("Serategna currently supports workers and employers up to age 65");
+      return;
+    }
+    setError("");
+    goTo("fayda");
   };
 
   const handleFayda = async () => {
@@ -284,6 +315,83 @@ export default function OnboardingScreen() {
                     <Feather name="arrow-right" size={18} color="#fff" />
                   </>
                 )}
+              </Pressable>
+            </View>
+          )}
+
+          {step === "age" && (
+            <View style={styles.step}>
+              <Pressable onPress={() => goTo("otp")} style={styles.backBtn}>
+                <Feather name="arrow-left" size={20} color={colors.mutedForeground} />
+              </Pressable>
+
+              <View style={[styles.faydaIcon, { backgroundColor: `${colors.info}20` }]}>
+                <Feather name="calendar" size={36} color={colors.info} />
+              </View>
+
+              <Text style={[styles.heading, { color: colors.foreground }]}>Date of Birth</Text>
+              <Text style={[styles.subheading, { color: colors.mutedForeground }]}>
+                You must be 18–65 years old. This is required by Ethiopian labour law.
+              </Text>
+
+              <View style={styles.dobRow}>
+                <View style={[styles.dobField, { flex: 1 }]}>
+                  <Text style={[styles.dobLabel, { color: colors.mutedForeground }]}>Day</Text>
+                  <View style={[styles.inputContainer, { borderColor: colors.border, backgroundColor: colors.card }]}>
+                    <TextInput
+                      style={[styles.input, { color: colors.foreground, textAlign: "center" }]}
+                      value={dobDay}
+                      onChangeText={(v) => setDobDay(v.replace(/[^0-9]/g, "").slice(0, 2))}
+                      placeholder="DD"
+                      placeholderTextColor={colors.mutedForeground}
+                      keyboardType="number-pad"
+                      maxLength={2}
+                    />
+                  </View>
+                </View>
+                <View style={[styles.dobField, { flex: 1 }]}>
+                  <Text style={[styles.dobLabel, { color: colors.mutedForeground }]}>Month</Text>
+                  <View style={[styles.inputContainer, { borderColor: colors.border, backgroundColor: colors.card }]}>
+                    <TextInput
+                      style={[styles.input, { color: colors.foreground, textAlign: "center" }]}
+                      value={dobMonth}
+                      onChangeText={(v) => setDobMonth(v.replace(/[^0-9]/g, "").slice(0, 2))}
+                      placeholder="MM"
+                      placeholderTextColor={colors.mutedForeground}
+                      keyboardType="number-pad"
+                      maxLength={2}
+                    />
+                  </View>
+                </View>
+                <View style={[styles.dobField, { flex: 2 }]}>
+                  <Text style={[styles.dobLabel, { color: colors.mutedForeground }]}>Year</Text>
+                  <View style={[styles.inputContainer, { borderColor: colors.border, backgroundColor: colors.card }]}>
+                    <TextInput
+                      style={[styles.input, { color: colors.foreground, textAlign: "center" }]}
+                      value={dobYear}
+                      onChangeText={(v) => setDobYear(v.replace(/[^0-9]/g, "").slice(0, 4))}
+                      placeholder="YYYY"
+                      placeholderTextColor={colors.mutedForeground}
+                      keyboardType="number-pad"
+                      maxLength={4}
+                      autoFocus
+                    />
+                  </View>
+                </View>
+              </View>
+
+              {error ? <Text style={[styles.error, { color: colors.destructive }]}>{error}</Text> : null}
+
+              <View style={[styles.ageGuardrail, { backgroundColor: `${colors.warning}12`, borderColor: `${colors.warning}30` }]}>
+                <Feather name="shield" size={14} color={colors.warning} />
+                <Text style={[styles.ageGuardrailText, { color: colors.warning }]}>
+                  Serategna prohibits child labour. Only ages 18–65 can register as workers or employers.
+                </Text>
+              </View>
+
+              <Pressable style={[styles.primaryBtn, { backgroundColor: colors.primary }]} onPress={handleAgeConfirm}>
+                <Text style={styles.primaryBtnText}>Confirm Age</Text>
+                <Feather name="arrow-right" size={18} color="#fff" />
               </Pressable>
             </View>
           )}
@@ -521,5 +629,30 @@ const styles = StyleSheet.create({
   skipText: {
     fontFamily: "Inter_500Medium",
     fontSize: 15,
+  },
+  dobRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  dobField: {
+    gap: 6,
+  },
+  dobLabel: {
+    fontFamily: "Inter_500Medium",
+    fontSize: 13,
+  },
+  ageGuardrail: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    padding: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  ageGuardrailText: {
+    flex: 1,
+    fontFamily: "Inter_500Medium",
+    fontSize: 13,
+    lineHeight: 18,
   },
 });

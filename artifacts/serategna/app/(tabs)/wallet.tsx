@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import { router } from "expo-router";
 import React from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -55,6 +56,25 @@ export default function WalletScreen() {
         </View>
       </View>
 
+      {/* Financial Access Hub Banner */}
+      <Pressable
+        style={[styles.financeHubCard, { backgroundColor: "#0F4C81" }]}
+        onPress={() => router.push("/finance-hub")}
+      >
+        <View style={styles.financeHubLeft}>
+          <View style={styles.financeHubIcon}>
+            <Feather name="trending-up" size={22} color="#fff" />
+          </View>
+          <View style={styles.financeHubText}>
+            <Text style={styles.financeHubTitle}>Financial Access Hub</Text>
+            <Text style={styles.financeHubSub}>
+              Trust Score {user.trustScore} · {user.trustScore >= 600 ? "Loans available" : `${600 - user.trustScore} pts to unlock loans`}
+            </Text>
+          </View>
+        </View>
+        <Feather name="chevron-right" size={20} color="rgba(255,255,255,0.7)" />
+      </Pressable>
+
       {/* Payment Methods */}
       <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Payment Methods</Text>
       <View style={styles.methodsGrid}>
@@ -77,6 +97,19 @@ export default function WalletScreen() {
           </Pressable>
         ))}
       </View>
+
+      {/* Escrow Dispute */}
+      <Pressable
+        style={[styles.disputeCard, { backgroundColor: `${colors.destructive}10`, borderColor: `${colors.destructive}25` }]}
+        onPress={() => router.push("/escrow-dispute")}
+      >
+        <Feather name="alert-circle" size={18} color={colors.destructive} />
+        <View style={styles.disputeText}>
+          <Text style={[styles.disputeTitle, { color: colors.foreground }]}>Raise an Escrow Dispute</Text>
+          <Text style={[styles.disputeSub, { color: colors.mutedForeground }]}>Payment issue, work dispute or no-show?</Text>
+        </View>
+        <Feather name="chevron-right" size={16} color={colors.destructive} />
+      </Pressable>
 
       {/* Transactions */}
       <Text style={[styles.sectionTitle, { color: colors.foreground }]}>{t("wallet.transactions")}</Text>
@@ -192,4 +225,24 @@ const styles = StyleSheet.create({
   txRight: { alignItems: "flex-end", gap: 2 },
   txAmount: { fontFamily: "Inter_700Bold", fontSize: 14 },
   txDate: { fontFamily: "Inter_400Regular", fontSize: 11 },
+  financeHubCard: {
+    flexDirection: "row", alignItems: "center", gap: 12,
+    padding: 16, borderRadius: 16,
+  },
+  financeHubLeft: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12 },
+  financeHubIcon: {
+    width: 44, height: 44, borderRadius: 12,
+    backgroundColor: "rgba(255,255,255,0.2)",
+    alignItems: "center", justifyContent: "center",
+  },
+  financeHubText: { flex: 1, gap: 3 },
+  financeHubTitle: { fontFamily: "Inter_700Bold", fontSize: 15, color: "#fff" },
+  financeHubSub: { fontFamily: "Inter_400Regular", fontSize: 12, color: "rgba(255,255,255,0.7)" },
+  disputeCard: {
+    flexDirection: "row", alignItems: "center", gap: 12,
+    padding: 14, borderRadius: 14, borderWidth: 1,
+  },
+  disputeText: { flex: 1, gap: 2 },
+  disputeTitle: { fontFamily: "Inter_600SemiBold", fontSize: 14 },
+  disputeSub: { fontFamily: "Inter_400Regular", fontSize: 12 },
 });

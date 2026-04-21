@@ -2,7 +2,7 @@
 
 ## Overview
 
-pnpm workspace monorepo using TypeScript. Each package manages its own dependencies.
+pnpm workspace monorepo using TypeScript. Contains the Serategna mobile app (Expo/React Native) and backend API server.
 
 ## Stack
 
@@ -15,6 +15,44 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 - **Validation**: Zod (`zod/v4`), `drizzle-zod`
 - **API codegen**: Orval (from OpenAPI spec)
 - **Build**: esbuild (CJS bundle)
+
+## Artifacts
+
+### Serategna Mobile App (`artifacts/serategna`)
+- **Type**: Expo React Native
+- **Preview**: `/` (root)
+- **Description**: Ethiopian labor marketplace platform
+
+**Features implemented:**
+- Role-based auth (Worker / Employer / Agent) with OTP + Fayda ID verification
+- Job lifecycle engine: Requested → Matched → Funded → Active → Completed → Rated
+- Escrow payment system with Telebirr/CBE mock integration (87/8/2/3% split)
+- Real-time chat with in-chat action buttons (Accept, Fund, Complete, SOS)
+- Trust score / labor credit scoring (0–1000)
+- Agent commission system (2%)
+- Worker matching with geo-distance ranking
+- Active job tracker with milestone progress
+- Multi-language: English, Amharic (አማርኛ), Afaan Oromo, Tigrinya
+- Offline-first via AsyncStorage
+
+**Screens:**
+- `/onboarding` — Language select, role select, OTP login, Fayda ID verification
+- `/(tabs)/index` — Home dashboard (role-aware)
+- `/(tabs)/jobs` — Jobs list with status filter tabs
+- `/(tabs)/chat` — Chat rooms list
+- `/(tabs)/wallet` — Wallet balance, transactions, payment methods
+- `/(tabs)/profile` — Profile, trust score, skills, language settings
+- `/job-detail` — Full job detail with escrow, worker selection
+- `/post-job` — Create new job (employer)
+- `/job-feed` — Worker job feed with accept/decline
+- `/chat-room` — Real-time chat with in-chat actions
+- `/active-job` — Live job tracker with map, milestones, SOS
+- `/rate-job` — Star rating + feedback post-completion
+- `/register-worker` — Agent worker registration
+
+### API Server (`artifacts/api-server`)
+- **Type**: Express 5 + TypeScript
+- **Preview**: `/api`
 
 ## Key Commands
 

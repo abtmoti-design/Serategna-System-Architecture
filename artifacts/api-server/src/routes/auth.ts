@@ -122,14 +122,22 @@ function serializeUser(u: typeof users.$inferSelect) {
     name: u.name,
     faydaId: u.faydaId,
     faydaVerified: u.faydaVerified,
+    birthDate: u.birthDate,
     trustScore: u.trustScore,
     walletBalance: u.walletBalance,
-    rating: u.ratingCount > 0 ? u.ratingSum / u.ratingCount : 0,
+    rating: u.ratingCount > 0 ? Math.round((u.ratingSum / u.ratingCount) * 10) / 10 : 0,
     completedJobs: u.completedJobs,
-    skills: u.skills,
+    skills: u.skills ?? [],
     location: u.location,
     commissionRate: u.commissionRate,
-    birthDate: u.birthDate,
+    // Employer fields
+    employerType: u.employerType,
+    orgName: u.orgName,
+    orgLicense: u.orgLicense,
+    massHireQuota: u.massHireQuota,
+    isVip: u.isVip,
+    ministryCode: u.ministryCode,
+    hasApiKey: !!u.apiKey,
   };
 }
 

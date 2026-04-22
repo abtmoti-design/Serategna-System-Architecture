@@ -3,11 +3,15 @@ import { db } from "@workspace/db";
 import { users } from "@workspace/db";
 import { eq, ilike, and } from "drizzle-orm";
 import { z } from "zod";
+import crypto from "crypto";
 import { requireAuth, type AuthRequest } from "../middleware/auth.js";
 
 const router = Router();
 
-// Update current user profile
+const EMPLOYER_TYPES = ["individual","company","mass_hire","vip","ministry","ngo","startup"] as const;
+const MINISTRY_CODES = ["MoLSA","MoE","MoF","MoH","MoA","MoT","MoI","MoD","MoJ","MoWIE","other"] as const;
+
+// ─── Update own profile ───────────────────────────────────────────────────────
 router.patch("/me", requireAuth, async (req: AuthRequest, res, next) => {
   try {
     if (!req.user) { res.status(401).json({ error: "Unauthorized" }); return; }
@@ -17,6 +21,12 @@ router.patch("/me", requireAuth, async (req: AuthRequest, res, next) => {
       skills: z.array(z.string()).optional(),
       location: z.object({ lat: z.number(), lng: z.number(), address: z.string() }).optional(),
       birthDate: z.string().optional(),
+      // Employer-specific
+      employerType: z.enum(EMPLOYER_TYPES).optional(),
+      orgName: z.string().optional(),
+      orgLicense: z.string().optional(),
+      massHireQuota: z.number().int().min(1).max(5000).optional(),
+      ministryCode: z.enum(MINISTRY_CODES).optional(),
     }).parse(req.body);
 
     const [updated] = await db.update(users)
@@ -24,59 +34,127 @@ router.patch("/me", requireAuth, async (req: AuthRequest, res, next) => {
       .where(eq(users.id, req.user.userId))
       .returning();
 
-    res.json({ user: serializeUser(updated) });
+    res.json({ data: serializeUser(updated), user: serializeUser(updated) });
   } catch (err) { next(err); }
 });
 
-// Get available workers (for employers to browse)
+// ─── Generate / rotate API key ────────────────────────────────────────────────
+router.post("/me/api-key", requireAuth, async (req: AuthRequest, res, next) => {
+  try {
+    if (!req.user) { res.status(401).json({ error: "Unauthorized" }); return; }
+
+    const apiKey = `sk_${req.user.role}_${crypto.randomBytes(24).toString("hex")}`;
+    await db.update(users)
+      .set({ apiKey, updatedAt: new Date() })
+      .where(eq(users.id, req.user.userId));
+
+    res.json({
+      data: { apiKey },
+      message: "Store this key securely — it will not be shown again. Use X-API-Key header to authenticate.",
+    });
+  } catch (err) { next(err); }
+});
+
+// ─── Browse workers ───────────────────────────────────────────────────────────
 router.get("/workers", requireAuth, async (req: AuthRequest, res, next) => {
   try {
-    const { category, q } = z.object({
+    const query = z.object({
       category: z.string().optional(),
       q: z.string().optional(),
+      faydaOnly: z.string().optional(),
+      page: z.coerce.number().int().min(1).default(1),
+      limit: z.coerce.number().int().min(1).max(50).default(20),
     }).parse(req.query);
+
+    const faydaFilter = query.faydaOnly !== "false" ? eq(users.faydaVerified, true) : undefined;
 
     let workers = await db.select().from(users)
       .where(and(
         eq(users.role, "worker"),
         eq(users.isActive, true),
-        eq(users.faydaVerified, true),
-        q ? ilike(users.name, `%${q}%`) : undefined,
+        faydaFilter,
+        query.q ? ilike(users.name, `%${query.q}%`) : undefined,
       ))
-      .limit(20);
+      .limit(query.limit)
+      .offset((query.page - 1) * query.limit);
 
-    // Filter by skill/category if provided
-    if (category) {
+    if (query.category) {
       workers = workers.filter(w =>
-        (w.skills ?? []).some(s => s.toLowerCase().includes(category.toLowerCase()))
+        (w.skills ?? []).some(s => s.toLowerCase().includes(query.category!.toLowerCase()))
       );
     }
 
-    res.json({
-      workers: workers.map(w => ({
-        id: w.id,
-        name: w.name,
-        trustScore: w.trustScore,
-        rating: w.ratingCount > 0 ? w.ratingSum / w.ratingCount : 0,
-        completedJobs: w.completedJobs,
-        skills: w.skills ?? [],
-        location: w.location,
-        isAvailable: w.isActive,
-        hourlyRate: Math.round(w.trustScore * 0.15),
-      })),
-    });
+    const data = workers.map(w => ({
+      id: w.id,
+      name: w.name,
+      trustScore: w.trustScore,
+      rating: w.ratingCount > 0 ? Math.round((w.ratingSum / w.ratingCount) * 10) / 10 : 0,
+      completedJobs: w.completedJobs,
+      skills: w.skills ?? [],
+      location: w.location,
+      faydaVerified: w.faydaVerified,
+      isAvailable: w.isActive,
+      estimatedDailyRate: Math.round(w.trustScore * 0.15),
+    }));
+
+    res.json({ data, workers: data, meta: { page: query.page, limit: query.limit, hasMore: workers.length === query.limit } });
   } catch (err) { next(err); }
 });
 
-// Get a user by ID
+// ─── Browse employers ─────────────────────────────────────────────────────────
+router.get("/employers", requireAuth, async (req: AuthRequest, res, next) => {
+  try {
+    const query = z.object({
+      employerType: z.string().optional(),
+      ministryCode: z.string().optional(),
+      q: z.string().optional(),
+      page: z.coerce.number().int().min(1).default(1),
+      limit: z.coerce.number().int().min(1).max(50).default(20),
+    }).parse(req.query);
+
+    let employers = await db.select().from(users)
+      .where(and(
+        eq(users.role, "employer"),
+        eq(users.isActive, true),
+        query.q ? ilike(users.name, `%${query.q}%`) : undefined,
+        query.employerType ? eq(users.employerType, query.employerType as typeof EMPLOYER_TYPES[number]) : undefined,
+      ))
+      .limit(query.limit)
+      .offset((query.page - 1) * query.limit);
+
+    if (query.ministryCode) {
+      employers = employers.filter(e => e.ministryCode === query.ministryCode);
+    }
+
+    const data = employers.map(e => ({
+      id: e.id,
+      name: e.name,
+      employerType: e.employerType,
+      orgName: e.orgName,
+      orgLicense: e.orgLicense,
+      ministryCode: e.ministryCode,
+      isVip: e.isVip,
+      massHireQuota: e.massHireQuota,
+      trustScore: e.trustScore,
+      rating: e.ratingCount > 0 ? Math.round((e.ratingSum / e.ratingCount) * 10) / 10 : 0,
+      location: e.location,
+      faydaVerified: e.faydaVerified,
+    }));
+
+    res.json({ data, employers: data, meta: { page: query.page, limit: query.limit, hasMore: employers.length === query.limit } });
+  } catch (err) { next(err); }
+});
+
+// ─── Get user by ID ───────────────────────────────────────────────────────────
 router.get("/:id", requireAuth, async (req, res, next) => {
   try {
     const user = await db.query.users.findFirst({ where: eq(users.id, req.params.id) });
     if (!user) { res.status(404).json({ error: "User not found" }); return; }
-    res.json({ user: serializeUser(user) });
+    res.json({ data: serializeUser(user), user: serializeUser(user) });
   } catch (err) { next(err); }
 });
 
+// ─── Helpers ──────────────────────────────────────────────────────────────────
 function serializeUser(u: typeof users.$inferSelect) {
   return {
     id: u.id,
@@ -85,13 +163,22 @@ function serializeUser(u: typeof users.$inferSelect) {
     name: u.name,
     faydaId: u.faydaId,
     faydaVerified: u.faydaVerified,
+    birthDate: u.birthDate,
     trustScore: u.trustScore,
     walletBalance: u.walletBalance,
-    rating: u.ratingCount > 0 ? u.ratingSum / u.ratingCount : 0,
+    rating: u.ratingCount > 0 ? Math.round((u.ratingSum / u.ratingCount) * 10) / 10 : 0,
     completedJobs: u.completedJobs,
-    skills: u.skills,
+    skills: u.skills ?? [],
     location: u.location,
     commissionRate: u.commissionRate,
+    // Employer fields
+    employerType: u.employerType,
+    orgName: u.orgName,
+    orgLicense: u.orgLicense,
+    massHireQuota: u.massHireQuota,
+    isVip: u.isVip,
+    ministryCode: u.ministryCode,
+    hasApiKey: !!u.apiKey,
   };
 }
 

@@ -65,11 +65,32 @@ pnpm workspace monorepo using TypeScript. Serategna — production-grade Ethiopi
 
 ### API Server (`artifacts/api-server`)
 - **Type**: Express 5 + TypeScript
-- **Preview path**: `/api` (port 8080)
+- **Preview path**: `/api` and `/api/v1` (port 8080) — both paths work identically
 - **Rate limits**: 200 req/min global, 10 req/min for OTP endpoints
 - **Demo OTP**: `123456` (hardcoded in `NODE_ENV !== production`)
+- **Third-party auth**: `X-API-Key: sk_<role>_<hex>` header (generate with `POST /api/v1/users/me/api-key`)
+- **Response headers**: `X-API-Version: v1`, `X-Powered-By: Serategna/2.0`
+- **Standard envelope**: list endpoints return `{ data: [...], meta: { page, limit, hasMore } }` (legacy `jobs: [...]` key preserved for backward compat)
 
-**Endpoints:**
+**Job Types (11):** `informal`, `formal`, `gig`, `short_run`, `contract`, `seasonal`, `professional`, `emergency`, `remote`, `internship`, `mass_hire`
+
+**Job Categories (35+):** plumbing, electrical, construction, carpentry, welding, painting, cleaning, cooking, gardening, moving, childcare, eldercare, driving, delivery, logistics, security, bodyguard, it_tech, finance_admin, legal, healthcare, education, engineering, agriculture, livestock, fishing, hospitality, retail, events, arts_media, tailoring, hairdressing, manufacturing, other
+
+**Employer Types (7):** `individual`, `company`, `mass_hire`, `vip`, `ministry`, `ngo`, `startup`
+- Ministry fields: `ministryCode` (MoLSA, MoE, MoF, MoH, MoA, MoT, MoI, MoD, MoJ, MoWIE)
+- Mass hire: `massHireQuota` (max workers per posting), bulk job endpoint
+- VIP: `isVip` boolean, premium matching
+
+**New endpoints added:**
+- `POST /api/v1/users/me/api-key` — generate/rotate API key for third-party integration
+- `GET  /api/v1/users/employers` — browse employers (filter by `employerType`, `ministryCode`, `q`)
+- `POST /api/v1/jobs/bulk` — bulk job creation (up to 50 postings in one call, mass hire)
+- New job fields: `jobType`, `tags`, `requirements`, `isRemote`, `scheduledAt`, `durationDays`, `workersFilled`, `isPublic`, `externalRef`
+- New user fields: `employerType`, `orgName`, `orgLicense`, `massHireQuota`, `isVip`, `ministryCode`
+- Pagination: `?page=1&limit=20` on all list endpoints
+- Filtering jobs: `?jobType=formal&category=finance_admin&status=requested&isRemote=true`
+
+**All endpoints:**
 - `GET  /api/healthz` — health check
 - `POST /api/auth/otp/send` — send OTP to phone
 - `POST /api/auth/otp/verify` — verify OTP → returns JWT

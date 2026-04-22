@@ -16,24 +16,52 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
-import { useJobs, type JobCategory } from "@/context/JobContext";
+import { useJobs } from "@/context/JobContext";
+import type { JobCategory, JobType } from "@/lib/api";
 import { useLang } from "@/context/LanguageContext";
 
+const JOB_TYPES: { key: JobType; label: string; icon: string; color: string; description: string }[] = [
+  { key: "gig",          label: "Gig",          icon: "zap",        color: "#8B5CF6", description: "Single task / deliverable" },
+  { key: "informal",     label: "Informal",     icon: "sun",        color: "#F59E0B", description: "Day labour, no contract" },
+  { key: "formal",       label: "Formal",       icon: "briefcase",  color: "#0EA5E9", description: "Structured employment" },
+  { key: "short_run",    label: "Short-run",    icon: "clock",      color: "#10B981", description: "Up to one week" },
+  { key: "contract",     label: "Contract",     icon: "file-text",  color: "#6366F1", description: "Fixed-term agreement" },
+  { key: "seasonal",     label: "Seasonal",     icon: "calendar",   color: "#22C55E", description: "Harvest / events / peaks" },
+  { key: "professional", label: "Professional", icon: "award",      color: "#EC4899", description: "Certified skill required" },
+  { key: "emergency",    label: "Emergency",    icon: "alert-circle",color: "#EF4444", description: "Immediate / premium rate" },
+  { key: "remote",       label: "Remote",       icon: "wifi",       color: "#14B8A6", description: "Location-independent" },
+  { key: "internship",   label: "Internship",   icon: "book",       color: "#F97316", description: "Learning placement" },
+  { key: "mass_hire",    label: "Mass Hire",    icon: "users",      color: "#64748B", description: "10+ workers at once" },
+];
+
 const CATEGORIES: { key: JobCategory; icon: string; label: string; color: string }[] = [
-  { key: "plumbing", icon: "droplet", label: "Plumbing", color: "#0EA5E9" },
-  { key: "electrical", icon: "zap", label: "Electrical", color: "#F59E0B" },
-  { key: "cleaning", icon: "wind", label: "Cleaning", color: "#10B981" },
-  { key: "construction", icon: "tool", label: "Construction", color: "#EF4444" },
-  { key: "driving", icon: "truck", label: "Driving", color: "#8B5CF6" },
-  { key: "cooking", icon: "coffee", label: "Cooking", color: "#EC4899" },
-  { key: "gardening", icon: "feather", label: "Gardening", color: "#22C55E" },
-  { key: "moving", icon: "package", label: "Moving", color: "#F97316" },
-  { key: "security", icon: "shield", label: "Security", color: "#6366F1" },
-  { key: "other", icon: "briefcase", label: "Other", color: "#64748B" },
+  { key: "plumbing",       icon: "droplet",      label: "Plumbing",       color: "#0EA5E9" },
+  { key: "electrical",     icon: "zap",          label: "Electrical",     color: "#F59E0B" },
+  { key: "cleaning",       icon: "wind",         label: "Cleaning",       color: "#10B981" },
+  { key: "construction",   icon: "tool",         label: "Construction",   color: "#EF4444" },
+  { key: "driving",        icon: "truck",        label: "Driving",        color: "#8B5CF6" },
+  { key: "cooking",        icon: "coffee",       label: "Cooking",        color: "#EC4899" },
+  { key: "gardening",      icon: "feather",      label: "Gardening",      color: "#22C55E" },
+  { key: "moving",         icon: "package",      label: "Moving",         color: "#F97316" },
+  { key: "security",       icon: "shield",       label: "Security",       color: "#6366F1" },
+  { key: "healthcare",     icon: "heart",        label: "Healthcare",     color: "#EF4444" },
+  { key: "education",      icon: "book",         label: "Education",      color: "#0EA5E9" },
+  { key: "it_tech",        icon: "monitor",      label: "IT / Tech",      color: "#8B5CF6" },
+  { key: "agriculture",    icon: "sun",          label: "Agriculture",    color: "#84CC16" },
+  { key: "finance_admin",  icon: "dollar-sign",  label: "Finance",        color: "#14B8A6" },
+  { key: "hospitality",    icon: "coffee",       label: "Hospitality",    color: "#F97316" },
+  { key: "logistics",      icon: "box",          label: "Logistics",      color: "#64748B" },
+  { key: "childcare",      icon: "smile",        label: "Childcare",      color: "#EC4899" },
+  { key: "delivery",       icon: "map-pin",      label: "Delivery",       color: "#F59E0B" },
+  { key: "carpentry",      icon: "scissors",     label: "Carpentry",      color: "#92400E" },
+  { key: "manufacturing",  icon: "cpu",          label: "Manufacturing",  color: "#374151" },
+  { key: "tailoring",      icon: "scissors",     label: "Tailoring",      color: "#DB2777" },
+  { key: "other",          icon: "briefcase",    label: "Other",          color: "#64748B" },
 ];
 
 // Market-rate AI suggestions per category
-const AI_SUGGESTIONS: Record<JobCategory, { title: string; description: string; minBudget: number; maxBudget: number; duration: string; skills: string[] }> = {
+type AISuggestion = { title: string; description: string; minBudget: number; maxBudget: number; duration: string; skills: string[] };
+const AI_SUGGESTIONS: Partial<Record<JobCategory, AISuggestion>> & { other: AISuggestion } = {
   plumbing: {
     title: "Plumbing Repair & Installation",
     description: "Repair or replace leaking pipes, fix blocked drains, install new taps or toilet fixtures. Includes all standard plumbing work in residential or commercial premises. Worker should have TVET certification and own basic tools.",
@@ -106,9 +134,11 @@ export default function PostJobScreen() {
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [jobType, setJobType] = useState<JobType>("gig");
   const [category, setCategory] = useState<JobCategory>("plumbing");
   const [price, setPrice] = useState("");
   const [address, setAddress] = useState("");
+  const [isRemote, setIsRemote] = useState(false);
   const [loading, setLoading] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiUsed, setAiUsed] = useState(false);
@@ -116,7 +146,7 @@ export default function PostJobScreen() {
   const [urgency, setUrgency] = useState<"normal" | "urgent" | "flexible">("normal");
   const [workerCount, setWorkerCount] = useState("1");
 
-  const suggestedBudget = AI_SUGGESTIONS[category];
+  const suggestedBudget = (AI_SUGGESTIONS as any)[category] ?? AI_SUGGESTIONS["other"];
   const budgetNum = parseInt(price || "0");
   const isBelowMin = budgetNum > 0 && budgetNum < MIN_BUDGET;
   const isBelowMarket = budgetNum > 0 && budgetNum < suggestedBudget.minBudget;
@@ -150,9 +180,14 @@ export default function PostJobScreen() {
       const job = await createJob({
         title,
         description,
+        jobType,
         category,
         price: parseInt(price),
         location: { lat: 9.0245, lng: 38.7468, address },
+        isRemote,
+        urgency,
+        workerCount: parseInt(workerCount || "1"),
+        aiGenerated: aiUsed ? 1 : 0,
       });
       router.push({ pathname: "/job-detail", params: { id: job.id } });
     } catch {
@@ -205,6 +240,32 @@ export default function PostJobScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
+        {/* Job Type */}
+        <View style={styles.field}>
+          <Text style={[styles.label, { color: colors.foreground }]}>Job Type <Text style={[styles.required, { color: colors.destructive }]}>*</Text></Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            <View style={styles.catRow}>
+              {JOB_TYPES.map((jt) => (
+                <Pressable
+                  key={jt.key}
+                  style={[styles.jobTypeBtn, {
+                    borderColor: jobType === jt.key ? jt.color : colors.border,
+                    backgroundColor: jobType === jt.key ? `${jt.color}15` : colors.card,
+                    borderWidth: jobType === jt.key ? 2 : 1,
+                  }]}
+                  onPress={() => { Haptics.selectionAsync(); setJobType(jt.key); }}
+                >
+                  <Feather name={jt.icon as any} size={14} color={jobType === jt.key ? jt.color : colors.mutedForeground} />
+                  <View>
+                    <Text style={[styles.catLabel, { color: jobType === jt.key ? jt.color : colors.mutedForeground }]}>{jt.label}</Text>
+                    <Text style={[styles.jobTypeDesc, { color: jobType === jt.key ? `${jt.color}CC` : `${colors.mutedForeground}80` }]}>{jt.description}</Text>
+                  </View>
+                </Pressable>
+              ))}
+            </View>
+          </ScrollView>
+        </View>
+
         {/* Category */}
         <View style={styles.field}>
           <Text style={[styles.label, { color: colors.foreground }]}>{t("job.category")} <Text style={[styles.required, { color: colors.destructive }]}>*</Text></Text>
@@ -383,6 +444,21 @@ export default function PostJobScreen() {
           </View>
         </View>
 
+        {/* Remote toggle */}
+        <Pressable
+          style={[styles.remoteToggle, { borderColor: isRemote ? "#14B8A6" : colors.border, backgroundColor: isRemote ? "#14B8A615" : colors.card }]}
+          onPress={() => { Haptics.selectionAsync(); setIsRemote(!isRemote); }}
+        >
+          <Feather name="wifi" size={16} color={isRemote ? "#14B8A6" : colors.mutedForeground} />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.remoteLabel, { color: isRemote ? "#14B8A6" : colors.foreground }]}>Remote / Virtual Job</Text>
+            <Text style={[styles.remoteSub, { color: colors.mutedForeground }]}>Worker can deliver from any location</Text>
+          </View>
+          <View style={[styles.checkbox, { borderColor: isRemote ? "#14B8A6" : colors.border, backgroundColor: isRemote ? "#14B8A6" : "transparent" }]}>
+            {isRemote && <Feather name="check" size={12} color="#fff" />}
+          </View>
+        </Pressable>
+
         {/* Age guardrail notice */}
         <View style={[styles.guardrailCard, { backgroundColor: `${colors.info}08`, borderColor: `${colors.info}25` }]}>
           <Feather name="shield" size={14} color={colors.info} />
@@ -479,6 +555,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 13, paddingVertical: 10, borderRadius: 10,
   },
   catLabel: { fontFamily: "Inter_600SemiBold", fontSize: 12 },
+  jobTypeBtn: {
+    flexDirection: "row", alignItems: "center", gap: 8,
+    paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, minWidth: 120,
+  },
+  jobTypeDesc: { fontFamily: "Inter_400Regular", fontSize: 10, marginTop: 1 },
+  remoteToggle: {
+    flexDirection: "row", alignItems: "center", gap: 12,
+    padding: 14, borderRadius: 12, borderWidth: 1.5,
+  },
+  remoteLabel: { fontFamily: "Inter_600SemiBold", fontSize: 14 },
+  remoteSub: { fontFamily: "Inter_400Regular", fontSize: 12, marginTop: 2 },
+  checkbox: {
+    width: 22, height: 22, borderRadius: 6, borderWidth: 2,
+    alignItems: "center", justifyContent: "center",
+  },
   marketHint: { flexDirection: "row", alignItems: "center", gap: 8, padding: 12, borderRadius: 10, borderWidth: 1 },
   marketHintText: { fontFamily: "Inter_500Medium", fontSize: 12, flex: 1 },
   skillChips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },

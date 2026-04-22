@@ -1,9 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { api, type JobData, type WorkerProfile } from "@/lib/api";
+import { api, type JobData, type WorkerProfile, type JobCategory, type JobType } from "@/lib/api";
 import { useAuth } from "./AuthContext";
 
-export type JobStatus = "requested" | "matched" | "funded" | "active" | "completed" | "rated";
-export type JobCategory = "construction" | "cleaning" | "plumbing" | "electrical" | "driving" | "cooking" | "gardening" | "moving" | "security" | "other";
+export type { JobCategory, JobType } from "@/lib/api";
+
+export type JobStatus = "requested" | "matched" | "funded" | "active" | "completed" | "rated" | "cancelled";
 
 export interface Job {
   id: string;
@@ -13,16 +14,22 @@ export interface Job {
   workerName?: string;
   title: string;
   description: string;
+  jobType?: JobType;
   category: JobCategory;
+  tags?: string[];
+  requirements?: string[];
   status: JobStatus;
   price: number;
+  workerCount?: number;
+  workersFilled?: number;
+  isRemote?: boolean;
   location: { lat: number; lng: number; address: string };
   distance?: number;
   createdAt: string;
   startedAt?: string;
   completedAt?: string;
   rating?: number;
-  escrowStatus?: "pending" | "locked" | "released" | "disputed";
+  escrowStatus?: "pending" | "locked" | "released" | "disputed" | "refunded";
 }
 
 export interface Worker {
@@ -73,9 +80,15 @@ function toJob(d: JobData): Job {
     workerName: d.workerName,
     title: d.title,
     description: d.description,
+    jobType: d.jobType,
     category: d.category as JobCategory,
+    tags: d.tags,
+    requirements: d.requirements,
     status: d.status as JobStatus,
     price: d.price,
+    workerCount: d.workerCount,
+    workersFilled: d.workersFilled,
+    isRemote: d.isRemote,
     location: d.location,
     createdAt: d.createdAt,
     startedAt: d.startedAt,

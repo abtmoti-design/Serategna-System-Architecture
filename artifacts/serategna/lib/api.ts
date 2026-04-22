@@ -5,15 +5,14 @@ const BASE_URL = process.env.EXPO_PUBLIC_DOMAIN
   : "http://localhost:8080/api";
 
 const TOKEN_KEY = "serategna_token";
+const API_KEY_STORAGE = "serategna_api_key";
 
 export async function getToken(): Promise<string | null> {
   return AsyncStorage.getItem(TOKEN_KEY);
 }
-
 export async function setToken(token: string): Promise<void> {
   await AsyncStorage.setItem(TOKEN_KEY, token);
 }
-
 export async function clearToken(): Promise<void> {
   await AsyncStorage.removeItem(TOKEN_KEY);
 }
@@ -27,8 +26,9 @@ async function request<T>(
   const headers: Record<string, string> = { "Content-Type": "application/json" };
 
   if (authenticated) {
-    const token = await getToken();
-    if (token) headers["Authorization"] = `Bearer ${token}`;
+    const [token, apiKey] = await Promise.all([getToken(), AsyncStorage.getItem(API_KEY_STORAGE)]);
+    if (apiKey) headers["X-API-Key"] = apiKey;
+    else if (token) headers["Authorization"] = `Bearer ${token}`;
   }
 
   const resp = await fetch(`${BASE_URL}${path}`, {
@@ -46,7 +46,7 @@ async function request<T>(
 }
 
 export const api = {
-  // Auth
+  // ─── Auth ──────────────────────────────────────────────────────────────────
   sendOtp: (phone: string) =>
     request<{ success: boolean; code?: string }>("POST", "/auth/otp/send", { phone }, false),
 
@@ -60,50 +60,85 @@ export const api = {
 
   logout: () => request<{ success: boolean }>("POST", "/auth/logout"),
 
-  // Users
-  updateProfile: (updates: Partial<UserProfile>) =>
-    request<{ user: UserProfile }>("PATCH", "/users/me", updates),
+  // ─── Users ─────────────────────────────────────────────────────────────────
+  updateProfile: (updates: Partial<UserProfile> & {
+    employerType?: EmployerType;
+    orgName?: string;
+    orgLicense?: string;
+    massHireQuota?: number;
+    ministryCode?: MinistryCode;
+  }) => request<{ user: UserProfile }>("PATCH", "/users/me", updates),
 
-  getWorkers: (category?: string, q?: string) => {
-    const params = new URLSearchParams();
-    if (category) params.set("category", category);
-    if (q) params.set("q", q);
-    return request<{ workers: WorkerProfile[] }>("GET", `/users/workers?${params}`);
+  generateApiKey: () =>
+    request<{ data: { apiKey: string }; message: string }>("POST", "/users/me/api-key", {}),
+
+  getWorkers: (params?: { category?: string; q?: string; faydaOnly?: boolean; page?: number; limit?: number }) => {
+    const p = new URLSearchParams();
+    if (params?.category) p.set("category", params.category);
+    if (params?.q) p.set("q", params.q);
+    if (params?.faydaOnly !== undefined) p.set("faydaOnly", String(params.faydaOnly));
+    if (params?.page) p.set("page", String(params.page));
+    if (params?.limit) p.set("limit", String(params.limit));
+    return request<PaginatedResponse<WorkerProfile> & { workers: WorkerProfile[] }>("GET", `/users/workers?${p}`);
   },
 
-  // Jobs
-  getJobs: () => request<{ jobs: JobData[] }>("GET", "/jobs"),
+  getEmployers: (params?: { employerType?: EmployerType; ministryCode?: string; q?: string; page?: number }) => {
+    const p = new URLSearchParams();
+    if (params?.employerType) p.set("employerType", params.employerType);
+    if (params?.ministryCode) p.set("ministryCode", params.ministryCode);
+    if (params?.q) p.set("q", params.q);
+    if (params?.page) p.set("page", String(params.page));
+    return request<PaginatedResponse<EmployerProfile> & { employers: EmployerProfile[] }>("GET", `/users/employers?${p}`);
+  },
 
-  createJob: (data: CreateJobInput) => request<{ job: JobData }>("POST", "/jobs", data),
+  getUser: (id: string) => request<{ user: UserProfile }>("GET", `/users/${id}`),
 
-  getJob: (id: string) => request<{ job: JobData }>("GET", `/jobs/${id}`),
+  // ─── Jobs ──────────────────────────────────────────────────────────────────
+  getJobs: (params?: JobFilterParams) => {
+    const p = new URLSearchParams();
+    if (params?.jobType) p.set("jobType", params.jobType);
+    if (params?.category) p.set("category", params.category);
+    if (params?.status) p.set("status", params.status);
+    if (params?.urgency) p.set("urgency", params.urgency);
+    if (params?.isRemote !== undefined) p.set("isRemote", String(params.isRemote));
+    if (params?.page) p.set("page", String(params.page));
+    if (params?.limit) p.set("limit", String(params.limit));
+    return request<PaginatedResponse<JobData> & { jobs: JobData[] }>("GET", `/jobs?${p}`);
+  },
 
-  acceptJob: (id: string) => request<{ job: JobData }>("POST", `/jobs/${id}/accept`, {}),
+  createJob: (data: CreateJobInput) => request<{ data: JobData; job: JobData }>("POST", "/jobs", data),
 
-  fundEscrow: (id: string, method: "telebirr" | "cbe") =>
-    request<{ job: JobData }>("POST", `/jobs/${id}/fund-escrow`, { method }),
+  bulkCreateJobs: (jobs: CreateJobInput[]) =>
+    request<{ data: JobData[]; meta: { created: number } }>("POST", "/jobs/bulk", { jobs }),
 
-  startJob: (id: string) => request<{ job: JobData }>("POST", `/jobs/${id}/start`, {}),
+  getJob: (id: string) => request<{ data: JobData; job: JobData }>("GET", `/jobs/${id}`),
 
-  completeJob: (id: string) => request<{ job: JobData }>("POST", `/jobs/${id}/complete`, {}),
+  acceptJob: (id: string) => request<{ data: JobData; job: JobData }>("POST", `/jobs/${id}/accept`, {}),
+
+  fundEscrow: (id: string, method: PaymentMethod) =>
+    request<{ data: JobData; job: JobData }>("POST", `/jobs/${id}/fund-escrow`, { method }),
+
+  startJob: (id: string) => request<{ data: JobData; job: JobData }>("POST", `/jobs/${id}/start`, {}),
+
+  completeJob: (id: string) => request<{ data: JobData; job: JobData }>("POST", `/jobs/${id}/complete`, {}),
 
   rateJob: (id: string, score: number, feedback?: string) =>
-    request<{ job: JobData }>("POST", `/jobs/${id}/rate`, { score, feedback }),
+    request<{ data: JobData; job: JobData }>("POST", `/jobs/${id}/rate`, { score, feedback }),
 
-  // Disputes
+  // ─── Disputes ──────────────────────────────────────────────────────────────
   createDispute: (data: CreateDisputeInput) =>
     request<{ dispute: DisputeData }>("POST", "/disputes", data),
 
   getDisputes: () => request<{ disputes: DisputeData[] }>("GET", "/disputes"),
 
-  // Finance
+  // ─── Finance ───────────────────────────────────────────────────────────────
   getFinanceProducts: () =>
     request<{ trustScore: number; products: FinanceProduct[]; eligibleCount: number }>("GET", "/finance/products"),
 
   applyForLoan: (productId: string, requestedAmount: number) =>
     request<{ success: boolean; referenceId: string; message: string }>("POST", "/finance/apply", { productId, requestedAmount }),
 
-  // Chat
+  // ─── Chat ──────────────────────────────────────────────────────────────────
   getChatRooms: () => request<{ rooms: ChatRoomData[] }>("GET", "/chat/rooms"),
 
   getMessages: (roomId: string) => request<{ messages: ChatMessageData[] }>("GET", `/chat/rooms/${roomId}/messages`),
@@ -112,7 +147,36 @@ export const api = {
     request<{ message: ChatMessageData }>("POST", `/chat/rooms/${roomId}/messages`, { content, type }),
 };
 
-// ─── Types ───────────────────────────────────────────────────────────────────
+// ─── Enums ────────────────────────────────────────────────────────────────────
+
+export type EmployerType = "individual" | "company" | "mass_hire" | "vip" | "ministry" | "ngo" | "startup";
+
+export type JobType =
+  | "informal" | "formal" | "gig" | "short_run" | "contract"
+  | "seasonal" | "professional" | "emergency" | "remote"
+  | "internship" | "mass_hire";
+
+export type JobCategory =
+  | "plumbing" | "electrical" | "construction" | "carpentry" | "welding" | "painting"
+  | "cleaning" | "cooking" | "gardening" | "moving" | "childcare" | "eldercare"
+  | "driving" | "delivery" | "logistics"
+  | "security" | "bodyguard"
+  | "it_tech" | "finance_admin" | "legal" | "healthcare" | "education" | "engineering"
+  | "agriculture" | "livestock" | "fishing"
+  | "hospitality" | "retail" | "events"
+  | "arts_media" | "tailoring" | "hairdressing"
+  | "manufacturing" | "other";
+
+export type MinistryCode = "MoLSA" | "MoE" | "MoF" | "MoH" | "MoA" | "MoT" | "MoI" | "MoD" | "MoJ" | "MoWIE" | "other";
+
+export type PaymentMethod = "telebirr" | "cbe" | "bank_transfer" | "cash";
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+export interface PaginatedResponse<T> {
+  data: T[];
+  meta: { page: number; limit: number; hasMore: boolean };
+}
 
 export interface UserProfile {
   id: string;
@@ -121,6 +185,7 @@ export interface UserProfile {
   name: string;
   faydaId?: string;
   faydaVerified: boolean;
+  birthDate?: string;
   trustScore: number;
   walletBalance: number;
   rating: number;
@@ -128,7 +193,14 @@ export interface UserProfile {
   skills?: string[];
   location?: { lat: number; lng: number; address: string };
   commissionRate?: number;
-  birthDate?: string;
+  // Employer fields
+  employerType?: EmployerType;
+  orgName?: string;
+  orgLicense?: string;
+  massHireQuota?: number;
+  isVip?: boolean;
+  ministryCode?: MinistryCode;
+  hasApiKey?: boolean;
 }
 
 export interface WorkerProfile {
@@ -139,31 +211,69 @@ export interface WorkerProfile {
   completedJobs: number;
   skills: string[];
   location?: { lat: number; lng: number; address: string };
+  faydaVerified: boolean;
   isAvailable: boolean;
-  hourlyRate: number;
+  estimatedDailyRate: number;
+}
+
+export interface EmployerProfile {
+  id: string;
+  name: string;
+  employerType?: EmployerType;
+  orgName?: string;
+  orgLicense?: string;
+  ministryCode?: MinistryCode;
+  isVip: boolean;
+  massHireQuota?: number;
+  trustScore: number;
+  rating: number;
+  location?: { lat: number; lng: number; address: string };
+  faydaVerified: boolean;
+}
+
+export interface JobFilterParams {
+  jobType?: JobType;
+  category?: JobCategory;
+  status?: string;
+  urgency?: "flexible" | "normal" | "urgent";
+  isRemote?: boolean;
+  page?: number;
+  limit?: number;
 }
 
 export interface JobData {
   id: string;
   employerId: string;
   employerName: string;
+  employerType?: EmployerType;
+  orgName?: string;
   workerId?: string;
   workerName?: string;
   title: string;
   description: string;
-  category: string;
+  jobType: JobType;
+  category: JobCategory;
+  tags: string[];
+  requirements: string[];
   status: string;
   price: number;
   workerAmount: number;
   platformFee: number;
   agentCommission: number;
   tax: number;
+  split: { worker: string; platform: string; agent: string; tax: string };
   location: { lat: number; lng: number; address: string };
-  urgency: string;
+  isRemote: boolean;
+  urgency: "flexible" | "normal" | "urgent";
+  scheduledAt?: string;
+  durationDays?: number;
   workerCount: number;
+  workersFilled: number;
   escrowStatus: string;
-  paymentMethod?: string;
-  aiGenerated: number;
+  paymentMethod?: PaymentMethod;
+  aiGenerated: boolean;
+  isPublic: boolean;
+  externalRef?: string;
   startedAt?: string;
   completedAt?: string;
   createdAt: string;
@@ -173,12 +283,20 @@ export interface JobData {
 export interface CreateJobInput {
   title: string;
   description: string;
-  category: string;
+  jobType?: JobType;
+  category: JobCategory;
+  tags?: string[];
+  requirements?: string[];
   price: number;
   location: { lat: number; lng: number; address: string };
-  urgency?: string;
+  isRemote?: boolean;
+  urgency?: "flexible" | "normal" | "urgent";
+  scheduledAt?: string;
+  durationDays?: number;
   workerCount?: number;
   aiGenerated?: number;
+  isPublic?: boolean;
+  externalRef?: string;
 }
 
 export interface DisputeData {

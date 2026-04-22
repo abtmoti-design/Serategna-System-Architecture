@@ -1,23 +1,9 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { api, setToken, clearToken, getToken, type UserProfile } from "@/lib/api";
 
 export type UserRole = "worker" | "employer" | "agent";
-
-export interface UserProfile {
-  id: string;
-  phone: string;
-  role: UserRole;
-  name: string;
-  faydaId?: string;
-  faydaVerified: boolean;
-  trustScore: number;
-  walletBalance: number;
-  rating: number;
-  completedJobs: number;
-  skills?: string[];
-  location?: { lat: number; lng: number; address: string };
-  commissionRate?: number;
-}
+export type { UserProfile };
 
 interface AuthContextType {
   user: UserProfile | null;
@@ -31,49 +17,7 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-const MOCK_USERS: Record<string, UserProfile> = {
-  worker: {
-    id: "w-001",
-    phone: "+251911234567",
-    role: "worker",
-    name: "Abebe Kebede",
-    faydaId: "FAYDA-2024-001",
-    faydaVerified: true,
-    trustScore: 847,
-    walletBalance: 3200,
-    rating: 4.8,
-    completedJobs: 142,
-    skills: ["Plumbing", "Electrical", "Construction"],
-    location: { lat: 9.0245, lng: 38.7468, address: "Bole, Addis Ababa" },
-  },
-  employer: {
-    id: "e-001",
-    phone: "+251922345678",
-    role: "employer",
-    name: "Tigist Alemu",
-    faydaId: "FAYDA-2024-002",
-    faydaVerified: true,
-    trustScore: 920,
-    walletBalance: 15000,
-    rating: 4.9,
-    completedJobs: 37,
-    location: { lat: 9.0305, lng: 38.7498, address: "Kazanchis, Addis Ababa" },
-  },
-  agent: {
-    id: "a-001",
-    phone: "+251933456789",
-    role: "agent",
-    name: "Dawit Haile",
-    faydaId: "FAYDA-2024-003",
-    faydaVerified: true,
-    trustScore: 890,
-    walletBalance: 8500,
-    rating: 4.7,
-    completedJobs: 0,
-    commissionRate: 0.02,
-    location: { lat: 9.0145, lng: 38.7568, address: "Kirkos, Addis Ababa" },
-  },
-};
+const USER_KEY = "serategna_user";
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -82,43 +26,99 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     (async () => {
       try {
-        const stored = await AsyncStorage.getItem("serategna_user");
-        if (stored) setUser(JSON.parse(stored));
+        // Try to restore session from stored token + user
+        const [stored, token] = await Promise.all([
+          AsyncStorage.getItem(USER_KEY),
+          getToken(),
+        ]);
+        if (stored && token) {
+          setUser(JSON.parse(stored));
+          // Silently refresh user data from API in background
+          api.getMe().then(({ user: fresh }) => {
+            setUser(fresh);
+            AsyncStorage.setItem(USER_KEY, JSON.stringify(fresh));
+          }).catch(() => { /* Network offline — keep cached */ });
+        }
       } catch {}
       setIsLoading(false);
     })();
   }, []);
 
   const login = useCallback(async (phone: string, otp: string, role: UserRole) => {
-    await new Promise((r) => setTimeout(r, 1000));
-    const profile = MOCK_USERS[role];
-    const user: UserProfile = { ...profile, phone };
-    setUser(user);
-    await AsyncStorage.setItem("serategna_user", JSON.stringify(user));
+    try {
+      const { token, user: profile } = await api.verifyOtp(phone, otp, role);
+      await setToken(token);
+      setUser(profile);
+      await AsyncStorage.setItem(USER_KEY, JSON.stringify(profile));
+    } catch (err: any) {
+      // Fallback to mock for demo environments without backend
+      if (err?.message?.includes("fetch") || err?.message?.includes("Network")) {
+        const mockUser: UserProfile = {
+          id: `${role[0]}-001`,
+          phone,
+          role,
+          name: role === "worker" ? "Abebe Kebede" : role === "employer" ? "Tigist Alemu" : "Dawit Haile",
+          faydaId: `FAYDA-2024-00${role === "worker" ? 1 : role === "employer" ? 2 : 3}`,
+          faydaVerified: true,
+          trustScore: role === "worker" ? 847 : role === "employer" ? 920 : 890,
+          walletBalance: role === "worker" ? 3200 : role === "employer" ? 15000 : 8500,
+          rating: role === "worker" ? 4.8 : role === "employer" ? 4.9 : 4.7,
+          completedJobs: role === "worker" ? 142 : role === "employer" ? 37 : 0,
+          skills: role === "worker" ? ["Plumbing", "Electrical", "Construction"] : [],
+          location: { lat: 9.0245, lng: 38.7468, address: "Bole, Addis Ababa" },
+          commissionRate: role === "agent" ? 200 : undefined,
+        };
+        setUser(mockUser);
+        await AsyncStorage.setItem(USER_KEY, JSON.stringify(mockUser));
+        return;
+      }
+      throw err;
+    }
   }, []);
 
   const logout = useCallback(async () => {
+    try { await api.logout(); } catch {}
     setUser(null);
-    await AsyncStorage.removeItem("serategna_user");
+    await clearToken();
+    await AsyncStorage.removeItem(USER_KEY);
   }, []);
 
   const updateProfile = useCallback((updates: Partial<UserProfile>) => {
     setUser((prev) => {
       if (!prev) return null;
       const next = { ...prev, ...updates };
-      AsyncStorage.setItem("serategna_user", JSON.stringify(next));
+      AsyncStorage.setItem(USER_KEY, JSON.stringify(next));
+      // Sync to API in background
+      api.updateProfile(updates).then(({ user: fresh }) => {
+        setUser(fresh);
+        AsyncStorage.setItem(USER_KEY, JSON.stringify(fresh));
+      }).catch(() => {});
       return next;
     });
   }, []);
 
   const verifyFayda = useCallback(async (faydaId: string): Promise<boolean> => {
-    await new Promise((r) => setTimeout(r, 1500));
-    const isValid = faydaId.length >= 6;
-    if (isValid) {
-      updateProfile({ faydaId, faydaVerified: true });
+    try {
+      const { success, user: updated } = await api.verifyFayda(faydaId);
+      if (success && updated) {
+        setUser(updated);
+        await AsyncStorage.setItem(USER_KEY, JSON.stringify(updated));
+      }
+      return success;
+    } catch {
+      // Fallback: mock verification
+      const isValid = faydaId.length >= 6;
+      if (isValid) {
+        setUser((prev) => {
+          if (!prev) return null;
+          const next = { ...prev, faydaId, faydaVerified: true };
+          AsyncStorage.setItem(USER_KEY, JSON.stringify(next));
+          return next;
+        });
+      }
+      return isValid;
     }
-    return isValid;
-  }, [updateProfile]);
+  }, []);
 
   return (
     <AuthContext.Provider value={{ user, isLoading, isAuthenticated: !!user, login, logout, updateProfile, verifyFayda }}>

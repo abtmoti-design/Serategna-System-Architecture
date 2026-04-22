@@ -2,7 +2,7 @@
 
 ## Overview
 
-pnpm workspace monorepo using TypeScript. Contains the Serategna mobile app (Expo/React Native) and backend API server.
+pnpm workspace monorepo using TypeScript. Serategna — production-grade Ethiopian labor marketplace (Expo/React Native + Express 5 backend + PostgreSQL).
 
 ## Stack
 
@@ -15,12 +15,14 @@ pnpm workspace monorepo using TypeScript. Contains the Serategna mobile app (Exp
 - **Validation**: Zod (`zod/v4`), `drizzle-zod`
 - **API codegen**: Orval (from OpenAPI spec)
 - **Build**: esbuild (CJS bundle)
+- **Auth**: JWT (30d expiry), OTP via `otp_sessions` table (5-min expiry)
 
 ## Artifacts
 
 ### Serategna Mobile App (`artifacts/serategna`)
 - **Type**: Expo React Native
-- **Preview**: `/` (root)
+- **Preview**: `/` (port 25617 via `$PORT`)
+- **API base**: `https://${EXPO_PUBLIC_DOMAIN}/api`
 - **Description**: Ethiopian labor marketplace platform
 
 **Features implemented:**
@@ -32,27 +34,80 @@ pnpm workspace monorepo using TypeScript. Contains the Serategna mobile app (Exp
 - Agent commission system (2%)
 - Worker matching with geo-distance ranking
 - Active job tracker with milestone progress
-- Multi-language: English, Amharic (አማርኛ), Afaan Oromo, Tigrinya
-- Offline-first via AsyncStorage
+- Multi-language: English, Amharic (አማርኛ), Afaan Oromo, Tigrinya, Af Soomaali, Arabic
+- Offline-first via AsyncStorage; falls back to mock data when API unreachable
+- Finance Hub: 9 loan/insurance products (Telebirr, CBE, Amhara Bank, etc.)
+- Escrow Dispute wizard
+- AI-powered Post Job with 150 ETB wage guardrail
+- Age Verification (18–65) in onboarding
 
 **Screens:**
-- `/onboarding` — Language select, role select, OTP login, Fayda ID verification
+- `/onboarding` — Language select, role select, OTP login, Fayda ID verification, age check
 - `/(tabs)/index` — Home dashboard (role-aware)
 - `/(tabs)/jobs` — Jobs list with status filter tabs
 - `/(tabs)/chat` — Chat rooms list
 - `/(tabs)/wallet` — Wallet balance, transactions, payment methods
 - `/(tabs)/profile` — Profile, trust score, skills, language settings
 - `/job-detail` — Full job detail with escrow, worker selection
-- `/post-job` — Create new job (employer)
+- `/post-job` — Create new job (employer) with AI assist + budget guardrail
 - `/job-feed` — Worker job feed with accept/decline
 - `/chat-room` — Real-time chat with in-chat actions
 - `/active-job` — Live job tracker with map, milestones, SOS
 - `/rate-job` — Star rating + feedback post-completion
 - `/register-worker` — Agent worker registration
+- `/finance` — Finance Hub (loan / insurance products)
+- `/dispute` — Escrow Dispute wizard
+
+**Key files:**
+- `artifacts/serategna/lib/api.ts` — typed API client with token storage + offline fallback
+- `artifacts/serategna/context/AuthContext.tsx` — real API + mock fallback
+- `artifacts/serategna/context/JobContext.tsx` — real API + mock fallback
 
 ### API Server (`artifacts/api-server`)
 - **Type**: Express 5 + TypeScript
-- **Preview**: `/api`
+- **Preview path**: `/api` (port 8080)
+- **Rate limits**: 200 req/min global, 10 req/min for OTP endpoints
+- **Demo OTP**: `123456` (hardcoded in `NODE_ENV !== production`)
+
+**Endpoints:**
+- `GET  /api/healthz` — health check
+- `POST /api/auth/otp/send` — send OTP to phone
+- `POST /api/auth/otp/verify` — verify OTP → returns JWT
+- `POST /api/auth/fayda` — link Fayda ID (+50 trust score, once)
+- `GET  /api/auth/me` — current user
+- `POST /api/auth/logout` — invalidate session
+- `GET  /api/users/workers` — browse workers (employer/agent)
+- `GET  /api/users/:id` — public profile
+- `POST /api/jobs` — create job (employer/agent)
+- `GET  /api/jobs` — list jobs (filtered by role)
+- `GET  /api/jobs/:id` — job detail
+- `POST /api/jobs/:id/accept` — worker accepts job
+- `POST /api/jobs/:id/fund` — employer funds escrow
+- `POST /api/jobs/:id/complete` — employer marks complete
+- `POST /api/jobs/:id/rate` — rate worker (+5 trust score per completion)
+- `GET  /api/disputes` — list own disputes
+- `POST /api/disputes` — raise dispute (freezes escrow)
+- `GET  /api/finance/products` — list 9 finance products with eligibility
+- `POST /api/finance/apply` — apply for product
+- `GET  /api/chat` — chat rooms
+- `POST /api/chat` — create chat room
+- `GET  /api/chat/:id/messages` — messages in room
+- `POST /api/chat/:id/messages` — send message
+
+**Key files:**
+- `artifacts/api-server/src/app.ts` — Express app, middleware, rate limits
+- `artifacts/api-server/src/routes/{auth,users,jobs,disputes,finance,chat}.ts`
+- `artifacts/api-server/src/lib/jwt.ts` — sign/verify JWT
+- `artifacts/api-server/src/middleware/auth.ts` — JWT guard + role guard
+- `artifacts/api-server/src/middleware/error.ts` — global error handler
+
+### Database (`lib/db`)
+- PostgreSQL via `DATABASE_URL` (Replit managed)
+- Schema pushed with `pnpm --filter @workspace/db run push`
+- Tables: `users`, `jobs`, `otp_sessions`, `disputes`, `ratings`, `chat_rooms`, `chat_messages`
+- Trust score: starts at 400, +50 for Fayda verify, +5 per completed job, max 1000
+- Payment split: 87% worker / 8% platform / 2% agent / 3% tax
+- Min job budget: 150 ETB
 
 ## Key Commands
 

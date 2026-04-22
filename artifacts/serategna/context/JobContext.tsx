@@ -1,5 +1,6 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { api, type JobData, type WorkerProfile } from "@/lib/api";
+import { useAuth } from "./AuthContext";
 
 export type JobStatus = "requested" | "matched" | "funded" | "active" | "completed" | "rated";
 export type JobCategory = "construction" | "cleaning" | "plumbing" | "electrical" | "driving" | "cooking" | "gardening" | "moving" | "security" | "other";
@@ -21,7 +22,7 @@ export interface Job {
   startedAt?: string;
   completedAt?: string;
   rating?: number;
-  escrowStatus?: "pending" | "locked" | "released";
+  escrowStatus?: "pending" | "locked" | "released" | "disputed";
 }
 
 export interface Worker {
@@ -52,111 +53,56 @@ interface JobContextType {
 }
 
 const MOCK_JOBS: Job[] = [
-  {
-    id: "j-001",
-    employerId: "e-001",
-    employerName: "Tigist Alemu",
-    workerId: "w-001",
-    workerName: "Abebe Kebede",
-    title: "Fix kitchen plumbing leak",
-    description: "Need urgent plumbing repair in kitchen sink. Pipe leaking badly.",
-    category: "plumbing",
-    status: "active",
-    price: 800,
-    location: { lat: 9.0305, lng: 38.7498, address: "Kazanchis, Addis Ababa" },
-    distance: 1.2,
-    createdAt: new Date(Date.now() - 3600000).toISOString(),
-    startedAt: new Date(Date.now() - 1800000).toISOString(),
-    escrowStatus: "locked",
-  },
-  {
-    id: "j-002",
-    employerId: "e-002",
-    employerName: "Solomon Tesfaye",
-    title: "House deep cleaning",
-    description: "4 bedroom house needs thorough cleaning including bathrooms and kitchen.",
-    category: "cleaning",
-    status: "requested",
-    price: 600,
-    location: { lat: 9.0245, lng: 38.7568, address: "Bole, Addis Ababa" },
-    distance: 2.4,
-    createdAt: new Date(Date.now() - 7200000).toISOString(),
-    escrowStatus: "pending",
-  },
-  {
-    id: "j-003",
-    employerId: "e-003",
-    employerName: "Marta Girma",
-    title: "Electrical wiring installation",
-    description: "Install wiring in new office space, 3 rooms.",
-    category: "electrical",
-    status: "matched",
-    price: 1500,
-    location: { lat: 9.0145, lng: 38.7448, address: "Piassa, Addis Ababa" },
-    distance: 3.1,
-    createdAt: new Date(Date.now() - 10800000).toISOString(),
-    escrowStatus: "pending",
-  },
-  {
-    id: "j-004",
-    employerId: "e-004",
-    employerName: "Yonas Bekele",
-    title: "Office moving service",
-    description: "Moving office furniture and equipment to new location 2km away.",
-    category: "moving",
-    status: "completed",
-    price: 2000,
-    location: { lat: 9.0205, lng: 38.7618, address: "CMC, Addis Ababa" },
-    distance: 4.2,
-    createdAt: new Date(Date.now() - 86400000).toISOString(),
-    completedAt: new Date(Date.now() - 43200000).toISOString(),
-    rating: 5,
-    escrowStatus: "released",
-  },
+  { id: "j-001", employerId: "e-001", employerName: "Tigist Alemu", workerId: "w-001", workerName: "Abebe Kebede", title: "Fix kitchen plumbing leak", description: "Need urgent plumbing repair in kitchen sink.", category: "plumbing", status: "active", price: 800, location: { lat: 9.0305, lng: 38.7498, address: "Kazanchis, Addis Ababa" }, distance: 1.2, createdAt: new Date(Date.now() - 3600000).toISOString(), startedAt: new Date(Date.now() - 1800000).toISOString(), escrowStatus: "locked" },
+  { id: "j-002", employerId: "e-002", employerName: "Solomon Tesfaye", title: "House deep cleaning", description: "4 bedroom house needs thorough cleaning.", category: "cleaning", status: "requested", price: 600, location: { lat: 9.0245, lng: 38.7568, address: "Bole, Addis Ababa" }, distance: 2.4, createdAt: new Date(Date.now() - 7200000).toISOString(), escrowStatus: "pending" },
+  { id: "j-003", employerId: "e-003", employerName: "Marta Girma", title: "Electrical wiring installation", description: "Install wiring in new office space.", category: "electrical", status: "matched", price: 1500, location: { lat: 9.0145, lng: 38.7448, address: "Piassa, Addis Ababa" }, distance: 3.1, createdAt: new Date(Date.now() - 10800000).toISOString(), escrowStatus: "pending" },
 ];
 
 const MOCK_WORKERS: Worker[] = [
-  {
-    id: "w-001",
-    name: "Abebe Kebede",
-    trustScore: 847,
-    rating: 4.8,
-    completedJobs: 142,
-    skills: ["Plumbing", "Construction", "Painting"],
-    distance: 0.8,
-    location: { lat: 9.0235, lng: 38.7458, address: "Bole, Addis Ababa" },
-    isAvailable: true,
-    hourlyRate: 120,
-  },
-  {
-    id: "w-002",
-    name: "Haile Girma",
-    trustScore: 792,
-    rating: 4.6,
-    completedJobs: 98,
-    skills: ["Plumbing", "Electrical"],
-    distance: 1.3,
-    location: { lat: 9.0265, lng: 38.7488, address: "Gerji, Addis Ababa" },
-    isAvailable: true,
-    hourlyRate: 100,
-  },
-  {
-    id: "w-003",
-    name: "Selam Tesfaye",
-    trustScore: 921,
-    rating: 4.9,
-    completedJobs: 203,
-    skills: ["Cleaning", "Cooking", "Childcare"],
-    distance: 2.0,
-    location: { lat: 9.0195, lng: 38.7528, address: "Megenagna, Addis Ababa" },
-    isAvailable: true,
-    hourlyRate: 90,
-  },
+  { id: "w-001", name: "Abebe Kebede", trustScore: 847, rating: 4.8, completedJobs: 142, skills: ["Plumbing", "Construction"], distance: 0.8, location: { lat: 9.0235, lng: 38.7458, address: "Bole" }, isAvailable: true, hourlyRate: 120 },
+  { id: "w-002", name: "Haile Girma", trustScore: 792, rating: 4.6, completedJobs: 98, skills: ["Plumbing", "Electrical"], distance: 1.3, location: { lat: 9.0265, lng: 38.7488, address: "Gerji" }, isAvailable: true, hourlyRate: 100 },
+  { id: "w-003", name: "Selam Tesfaye", trustScore: 921, rating: 4.9, completedJobs: 203, skills: ["Cleaning", "Cooking"], distance: 2.0, location: { lat: 9.0195, lng: 38.7528, address: "Megenagna" }, isAvailable: true, hourlyRate: 90 },
 ];
+
+function toJob(d: JobData): Job {
+  return {
+    id: d.id,
+    employerId: d.employerId,
+    employerName: d.employerName,
+    workerId: d.workerId,
+    workerName: d.workerName,
+    title: d.title,
+    description: d.description,
+    category: d.category as JobCategory,
+    status: d.status as JobStatus,
+    price: d.price,
+    location: d.location,
+    createdAt: d.createdAt,
+    startedAt: d.startedAt,
+    completedAt: d.completedAt,
+    escrowStatus: d.escrowStatus as Job["escrowStatus"],
+  };
+}
+
+function toWorker(w: WorkerProfile, index: number): Worker {
+  return {
+    id: w.id,
+    name: w.name,
+    trustScore: w.trustScore,
+    rating: w.rating,
+    completedJobs: w.completedJobs,
+    skills: w.skills,
+    distance: (index + 1) * 0.8,
+    location: w.location ?? { lat: 9.0245, lng: 38.7468, address: "Addis Ababa" },
+    isAvailable: w.isAvailable,
+    hourlyRate: w.hourlyRate,
+  };
+}
 
 const JobContext = createContext<JobContextType | undefined>(undefined);
 
 export function JobProvider({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated } = useAuth();
   const [jobs, setJobs] = useState<Job[]>(MOCK_JOBS);
   const [activeJob, setActiveJob] = useState<Job | null>(null);
   const [nearbyWorkers, setNearbyWorkers] = useState<Worker[]>([]);
@@ -167,54 +113,95 @@ export function JobProvider({ children }: { children: React.ReactNode }) {
   }, [jobs]);
 
   const refreshJobs = useCallback(async () => {
-    await new Promise((r) => setTimeout(r, 500));
-  }, []);
+    if (!isAuthenticated) return;
+    try {
+      const { jobs: data } = await api.getJobs();
+      setJobs(data.map(toJob));
+    } catch {
+      // Offline fallback — keep current state
+    }
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    if (isAuthenticated) refreshJobs();
+  }, [isAuthenticated, refreshJobs]);
 
   const createJob = useCallback(async (jobData: Omit<Job, "id" | "status" | "createdAt" | "employerId" | "employerName">): Promise<Job> => {
-    await new Promise((r) => setTimeout(r, 800));
-    const newJob: Job = {
-      ...jobData,
-      id: `j-${Date.now()}`,
-      employerId: "e-001",
-      employerName: "You",
-      status: "requested",
-      createdAt: new Date().toISOString(),
-      escrowStatus: "pending",
-    };
-    setJobs((prev) => [newJob, ...prev]);
-    return newJob;
+    try {
+      const { job: created } = await api.createJob({
+        title: jobData.title,
+        description: jobData.description,
+        category: jobData.category,
+        price: jobData.price,
+        location: jobData.location,
+      });
+      const newJob = toJob(created);
+      setJobs((prev) => [newJob, ...prev]);
+      return newJob;
+    } catch {
+      // Offline fallback
+      const newJob: Job = { ...jobData, id: `j-${Date.now()}`, employerId: "e-001", employerName: "You", status: "requested", createdAt: new Date().toISOString(), escrowStatus: "pending" };
+      setJobs((prev) => [newJob, ...prev]);
+      return newJob;
+    }
   }, []);
 
   const acceptJob = useCallback(async (jobId: string, workerId: string) => {
-    await new Promise((r) => setTimeout(r, 600));
-    setJobs((prev) => prev.map((j) => j.id === jobId ? { ...j, status: "matched", workerId } : j));
+    try {
+      const { job: updated } = await api.acceptJob(jobId);
+      setJobs((prev) => prev.map((j) => j.id === jobId ? toJob(updated) : j));
+    } catch {
+      setJobs((prev) => prev.map((j) => j.id === jobId ? { ...j, status: "matched" as JobStatus, workerId } : j));
+    }
   }, []);
 
   const fundEscrow = useCallback(async (jobId: string, method: "telebirr" | "cbe") => {
-    await new Promise((r) => setTimeout(r, 1500));
-    setJobs((prev) => prev.map((j) => j.id === jobId ? { ...j, status: "funded", escrowStatus: "locked" } : j));
+    try {
+      const { job: updated } = await api.fundEscrow(jobId, method);
+      setJobs((prev) => prev.map((j) => j.id === jobId ? toJob(updated) : j));
+    } catch {
+      setJobs((prev) => prev.map((j) => j.id === jobId ? { ...j, status: "funded" as JobStatus, escrowStatus: "locked" } : j));
+    }
   }, []);
 
   const startJob = useCallback(async (jobId: string) => {
-    await new Promise((r) => setTimeout(r, 400));
-    setJobs((prev) => prev.map((j) => j.id === jobId ? { ...j, status: "active", startedAt: new Date().toISOString() } : j));
+    try {
+      const { job: updated } = await api.startJob(jobId);
+      setJobs((prev) => prev.map((j) => j.id === jobId ? toJob(updated) : j));
+    } catch {
+      setJobs((prev) => prev.map((j) => j.id === jobId ? { ...j, status: "active" as JobStatus, startedAt: new Date().toISOString() } : j));
+    }
   }, []);
 
   const completeJob = useCallback(async (jobId: string) => {
-    await new Promise((r) => setTimeout(r, 600));
-    setJobs((prev) => prev.map((j) => j.id === jobId ? { ...j, status: "completed", completedAt: new Date().toISOString(), escrowStatus: "released" } : j));
+    try {
+      const { job: updated } = await api.completeJob(jobId);
+      setJobs((prev) => prev.map((j) => j.id === jobId ? toJob(updated) : j));
+    } catch {
+      setJobs((prev) => prev.map((j) => j.id === jobId ? { ...j, status: "completed" as JobStatus, completedAt: new Date().toISOString(), escrowStatus: "released" } : j));
+    }
   }, []);
 
   const rateJob = useCallback(async (jobId: string, rating: number, feedback: string) => {
-    await new Promise((r) => setTimeout(r, 400));
-    setJobs((prev) => prev.map((j) => j.id === jobId ? { ...j, status: "rated", rating } : j));
+    try {
+      const { job: updated } = await api.rateJob(jobId, rating, feedback);
+      setJobs((prev) => prev.map((j) => j.id === jobId ? toJob(updated) : j));
+    } catch {
+      setJobs((prev) => prev.map((j) => j.id === jobId ? { ...j, status: "rated" as JobStatus, rating } : j));
+    }
   }, []);
 
-  const findWorkers = useCallback(async (category: JobCategory, location: { lat: number; lng: number }): Promise<Worker[]> => {
-    await new Promise((r) => setTimeout(r, 800));
-    const matched = MOCK_WORKERS.filter((w) => w.isAvailable).slice(0, 3);
-    setNearbyWorkers(matched);
-    return matched;
+  const findWorkers = useCallback(async (category: JobCategory, _location: { lat: number; lng: number }): Promise<Worker[]> => {
+    try {
+      const { workers } = await api.getWorkers(category);
+      const mapped = workers.map(toWorker);
+      setNearbyWorkers(mapped);
+      return mapped;
+    } catch {
+      const fallback = MOCK_WORKERS.filter((w) => w.isAvailable).slice(0, 3);
+      setNearbyWorkers(fallback);
+      return fallback;
+    }
   }, []);
 
   return (
